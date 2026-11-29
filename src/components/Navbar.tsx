@@ -13,7 +13,6 @@ import {
   RotateCcw,
   BarChart3,
   ShieldAlert,
-  MapPin,
   Wallet,
   ChevronLeft,
   ChevronRight,
@@ -71,13 +70,6 @@ const LEFT_MENU_ITEMS: NavMenuItem[] = [
     title: 'ปฏิทินนัดหมายรายเดือน',
     icon: Calendar,
     isActive: (tab) => tab === 'calendar',
-  },
-  {
-    id: 'map',
-    label: 'แผนที่',
-    title: 'แผนที่คิวงาน (Map)',
-    icon: MapPin,
-    isActive: (tab) => tab === 'map',
   },
   {
     id: 'revenue',
