@@ -1,8 +1,8 @@
-// File: /public/alarm-sw.js | Revision: Rev 31 | Version: 1.6.2
+// File: /public/alarm-sw.js | Revision: Rev 32 | Version: 1.6.3
 // Background Service Worker Alarm Extension for 30-Min-Before Appointment Alerts
 
-const SW_BUILD_VERSION = '1.6.2';
-const SW_VERSION_MARKER_CACHE = 'myqueue-sw-marker-v1.6.2';
+const SW_BUILD_VERSION = '1.6.3';
+const SW_VERSION_MARKER_CACHE = 'myqueue-sw-marker-v1.6.3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -17,7 +17,7 @@ self.addEventListener('activate', (event) => {
         const legacyCaches = cacheKeys.filter(
           (k) =>
             (k.startsWith('myqueue-sw-marker-') && k !== SW_VERSION_MARKER_CACHE) ||
-            (k.includes('workbox-precache') && !k.includes('myqueue-onsite-v162'))
+            (k.includes('workbox-precache') && !k.includes('myqueue-onsite-v163'))
         );
 
         await Promise.all(legacyCaches.map((k) => caches.delete(k)));
