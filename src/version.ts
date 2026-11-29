@@ -1,9 +1,9 @@
-// File: /src/version.ts | Revision: Rev 30 | Version: 1.6.1 | Modified: 2026-11-27
+// File: /src/version.ts | Revision: Rev 31 | Version: 1.6.2 | Modified: 2026-11-29
 // ระบบจัดเก็บข้อมูลเวอร์ชันและประวัติการแก้ไขไฟล์ (Revision Tracking)
 
-export const APP_VERSION = '1.6.1';
-export const APP_REVISION = 'Rev 30';
-export const APP_RELEASE_DATE = '2026-11-27';
+export const APP_VERSION = '1.6.2';
+export const APP_REVISION = 'Rev 31';
+export const APP_RELEASE_DATE = '2026-11-29';
 
 export interface RevisionRecord {
   revision: string;
@@ -14,6 +14,36 @@ export interface RevisionRecord {
 }
 
 export const REVISION_HISTORY: RevisionRecord[] = [
+  {
+    revision: 'Rev 31',
+    version: '1.6.2',
+    date: '2026-11-29',
+    description:
+      'อัปเดตเวอร์ชัน 1.6.2 ตามคำขอ 4 รายการ: 1) เพิ่มการตั้งค่าจำกัดจำนวนคิวงานสูงสุดต่อวันในเมนูตั้งค่า (ค่าเริ่มต้น 4 คิว/วัน หรือกำหนดเอง/ไม่จำกัด) พร้อมบังคับตรวจสอบโควต้าและแนะนำวันว่างถัดไปในฟอร์มรับงานและปฏิทิน, 2) เพิ่มกราฟหน้าหลักแสดงเป้าหมายวันนี้เทียบกับงานที่ทำสำเร็จ พร้อมกราฟสถิติย้อนหลัง 7 วัน, 3) เพิ่มระบบเสียงเตือนทวนรายการคิวงานค้างซ่อมแบบระบุรายละเอียดทีละคิว ("คิวงานที่ 1 ..., คิวงานที่ 2 ...") ทั้งในหน้าหลัก หน้าต่างแจ้งเตือนอัตโนมัติ และตารางคิวงาน, 4) ปรับเมนูตั้งค่าของลิงก์สาขาที่สร้างใหม่ให้เป็นค่าว่างทั้งหมดโดยไม่ใส่รายละเอียดร้านเดิมค้างไว้ เพื่อให้ผู้ใช้งานสาขากรอกข้อมูลเองได้อิสระ',
+    modifiedFiles: [
+      'src/version.ts',
+      'package.json',
+      'vite.config.ts',
+      'public/alarm-sw.js',
+      'server.ts',
+      'api/health.ts',
+      'src/types.ts',
+      'src/data/initialData.ts',
+      'firebase-blueprint.json',
+      'firestore.rules',
+      'src/services/cloudSync.ts',
+      'src/services/soundAlarm.ts',
+      'src/components/DailyQueueAlarmModal.tsx',
+      'src/components/OverdueTwoDaysAlarmModal.tsx',
+      'src/components/AdminSettings.tsx',
+      'src/components/JobModal.tsx',
+      'src/components/ScheduleCalendarView.tsx',
+      'src/components/Dashboard.tsx',
+      'src/components/QueueTable.tsx',
+      'src/components/PrintableWorkOrder.tsx',
+      'src/App.tsx',
+    ],
+  },
   {
     revision: 'Rev 30',
     version: '1.6.1',

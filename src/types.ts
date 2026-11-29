@@ -75,6 +75,7 @@ export interface ShopSettings {
   smsNotify?: SmsNotifySettings; // ตั้งค่าการส่ง SMS แจ้งเตือนลูกค้า (กรณีไม่ได้แอด LINE ร้าน)
   repairCategories?: string[]; // หมวดงานซ่อมที่ผู้ใช้งานเพิ่มเองในหน้าตั้งค่า
   technicians?: string[]; // รายชื่อช่างผู้รับผิดชอบที่ผู้ใช้งานเพิ่มเองในหน้าตั้งค่า
+  dailyQueueLimit?: number; // จำนวนคิวงานสูงสุดต่อวัน (0 = ไม่จำกัด, ค่าเริ่มต้น 4)
 }
 
 export type SmsProvider = 'device_sms' | 'thaibulksms' | 'twilio' | 'webhook';

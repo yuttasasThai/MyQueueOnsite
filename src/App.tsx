@@ -41,6 +41,10 @@ import {
   ViewTab,
 } from './types';
 import {
+  INITIAL_SHOP_SETTINGS,
+  createBlankBranchSettings,
+} from './data/initialData';
+import {
   loadShopSettings,
   saveShopSettings,
   loadUsers,
@@ -147,16 +151,57 @@ export default function App() {
   // Persistence state
   const [settings, setSettings] = useState<ShopSettings>(() => {
     if (isOpenedViaUserLink) {
+      const linkToken = initialUrlUserCheck.foundUser?.linkToken;
+      const alreadyCleared = linkToken
+        ? localStorage.getItem(`user_link_cleared_first_time_${linkToken}`)
+        : null;
+      const blank = createBlankBranchSettings(
+        initialSettingsObj.adminPassword,
+        initialSettingsObj.adminSecretToken
+      );
+      if (!alreadyCleared) {
+        return blank;
+      }
       return {
         ...initialSettingsObj,
+        shopName:
+          initialSettingsObj.shopName === INITIAL_SHOP_SETTINGS.shopName
+            ? ''
+            : initialSettingsObj.shopName,
+        phone:
+          initialSettingsObj.phone === INITIAL_SHOP_SETTINGS.phone
+            ? ''
+            : initialSettingsObj.phone,
+        lineId:
+          initialSettingsObj.lineId === INITIAL_SHOP_SETTINGS.lineId
+            ? ''
+            : initialSettingsObj.lineId,
+        lineUrl:
+          initialSettingsObj.lineUrl === INITIAL_SHOP_SETTINGS.lineUrl
+            ? ''
+            : initialSettingsObj.lineUrl,
+        facebook:
+          initialSettingsObj.facebook === INITIAL_SHOP_SETTINGS.facebook
+            ? ''
+            : initialSettingsObj.facebook,
+        facebookUrl:
+          initialSettingsObj.facebookUrl === INITIAL_SHOP_SETTINGS.facebookUrl
+            ? ''
+            : initialSettingsObj.facebookUrl,
+        address:
+          initialSettingsObj.address === INITIAL_SHOP_SETTINGS.address
+            ? ''
+            : initialSettingsObj.address,
         coverTitle:
-          initialSettingsObj.coverTitle === 'Repair Onsite Service'
+          initialSettingsObj.coverTitle === INITIAL_SHOP_SETTINGS.coverTitle
             ? ''
             : initialSettingsObj.coverTitle,
         coverSubtitle:
-          initialSettingsObj.coverSubtitle === 'ช่างหน่อยชุมแพ'
+          initialSettingsObj.coverSubtitle === INITIAL_SHOP_SETTINGS.coverSubtitle
             ? ''
             : initialSettingsObj.coverSubtitle,
+        lineNotify: initialSettingsObj.lineNotify || blank.lineNotify,
+        smsNotify: initialSettingsObj.smsNotify || blank.smsNotify,
       };
     }
     return initialSettingsObj;
@@ -349,15 +394,20 @@ export default function App() {
   const [isAdminPinModalOpen, setIsAdminPinModalOpen] = useState<boolean>(initialUrlAdmin);
   const [isSideMenuHidden, setIsSideMenuHidden] = useState<boolean>(false);
 
-  // When opened via User Link (?user_token=...), require Username & Password first (no premature boot screen)
+  // แสดง Boot Screen ทุกครั้งที่เปิดโปรแกรม ทั้งลิงก์แอดมิน ลิงก์สาขา และหน้าหลัก
   const [pendingLinkUser, setPendingLinkUser] = useState<UserAccount | null>(
     isOpenedViaUserLink ? initialUrlUserCheck.foundUser : null
   );
   const [isUserLinkLoginOpen, setIsUserLinkLoginOpen] = useState<boolean>(
     isOpenedViaUserLink && !initialUrlUserCheck.isExpired && !urlUserVerifiedInSession
   );
-  const [isBooting, setIsBooting] = useState<boolean>(
-    isOpenedViaUserLink ? Boolean(urlUserVerifiedInSession && !initialUrlUserCheck.isExpired) : false
+  const [isBooting, setIsBooting] = useState<boolean>(true);
+  const handleBootComplete = useCallback(() => {
+    setIsBooting(false);
+  }, []);
+  const skipInitialAdminBootRef = useRef<boolean>(initialUrlAdmin);
+  const skipInitialUserBootRef = useRef<boolean>(
+    isOpenedViaUserLink && !initialUrlUserCheck.isExpired && !urlUserVerifiedInSession
   );
 
   // Daily Pending Repair Queue Alarm ("วันนี้มีกี่คิวงาน กดยืนยันเพื่อรับทราบ" + หยุดเองเมื่อเลย 5 นาที)
@@ -754,15 +804,18 @@ export default function App() {
         )
       : undefined;
 
-  // Helper: Clear only factory mock defaults when a fresh User Link starts for the first time
-  // NEVER wipes real user data or cloud-restored data!
-  const initializeFreshUserLinkEnvironment = (linkToken: string) => {
-    if (cloudHasDataRef.current || cloudCtxRef.current) {
+  // Helper: Clear all factory/admin defaults when a fresh branch User Link starts for the first time
+  // NEVER wipes real user branch data or cloud-restored user workspace data!
+  const initializeFreshUserLinkEnvironment = (
+    linkToken: string,
+    options?: { switchingFromAdmin?: boolean }
+  ) => {
+    if (!options?.switchingFromAdmin && (cloudHasDataRef.current || cloudCtxRef.current)) {
       return;
     }
     const firstInitKey = `user_link_cleared_first_time_${linkToken}`;
     if (!localStorage.getItem(firstInitKey)) {
-      const realCustomJobs = latestJobsRef.current.filter((j) => !/^job-[1-6]$/.test(j.id));
+      const realCustomJobs = latestJobsRef.current.filter((j) => !/^job-[0-9]+$/.test(j.id));
       if (realCustomJobs.length === 0) {
         clearAllJobs();
         setJobs([]);
@@ -771,39 +824,15 @@ export default function App() {
         saveJobs(realCustomJobs);
       }
       setSettings((prev) => {
-        // Backup admin settings once if not yet backed up and non-empty
-        if (prev.shopName && !localStorage.getItem('repair_onsite_admin_settings_backup_v1')) {
+        if (
+          prev.shopName &&
+          (options?.switchingFromAdmin || !localStorage.getItem('repair_onsite_admin_settings_backup_v1'))
+        ) {
           try {
             localStorage.setItem('repair_onsite_admin_settings_backup_v1', JSON.stringify(prev));
           } catch {}
         }
-        const cleaned: ShopSettings = {
-          ...prev,
-          coverTitle:
-            prev.coverTitle === 'Repair Onsite Service' ? '' : prev.coverTitle,
-          coverSubtitle:
-            prev.coverSubtitle === 'ช่างหน่อยชุมแพ' ? '' : prev.coverSubtitle,
-          shopName:
-            prev.shopName === 'โปรซ่อมด่วน Onsite Service (Pro Onsite Service Thailand)'
-              ? ''
-              : prev.shopName,
-          phone: prev.phone === '089-765-4321' ? '' : prev.phone,
-          lineId: prev.lineId === '@proonsite' ? '' : prev.lineId,
-          lineUrl:
-            prev.lineUrl === 'https://line.me/ti/p/~@proonsite' ? '' : prev.lineUrl,
-          facebook:
-            prev.facebook === 'Pro Onsite Service ช่างซ่อมถึงบ้าน'
-              ? ''
-              : prev.facebook,
-          facebookUrl:
-            prev.facebookUrl === 'https://facebook.com/ProOnsiteServiceTH'
-              ? ''
-              : prev.facebookUrl,
-          address:
-            prev.address === '88/19 ถนนสุขุมวิท 71 แขวงพระโขนงเหนือ เขตวัฒนา กรุงเทพฯ 10110'
-              ? ''
-              : prev.address,
-        };
+        const cleaned = createBlankBranchSettings(prev.adminPassword, prev.adminSecretToken);
         saveShopSettings(cleaned);
         return cleaned;
       });
@@ -1034,7 +1063,14 @@ export default function App() {
   const handleSaveSettings = (newSettings: ShopSettings) => {
     setSettings(newSettings);
     saveShopSettings(newSettings);
-    void runCloudTask((ctx) => syncSettingsToCloud(ctx, newSettings));
+    if (auth.role === 'admin') {
+      try {
+        localStorage.setItem('repair_onsite_admin_settings_backup_v1', JSON.stringify(newSettings));
+      } catch {}
+    }
+    if (auth.role === 'admin' || !cloudCtxRef.current?.isAdmin) {
+      void runCloudTask((ctx) => syncSettingsToCloud(ctx, newSettings));
+    }
   };
 
   const handleSaveUsers = (newUsers: UserAccount[]) => {
@@ -1051,6 +1087,33 @@ export default function App() {
   // Job operations
   const handleCreateOrUpdateJob = (job: RepairJob) => {
     const exists = jobs.some((j) => j.id === job.id);
+    const prevJob = exists ? jobs.find((j) => j.id === job.id) : undefined;
+    const dailyLimit =
+      typeof settings.dailyQueueLimit === 'number' && settings.dailyQueueLimit > 0
+        ? settings.dailyQueueLimit
+        : 0;
+
+    if (dailyLimit > 0 && job.status !== 'ยกเลิก' && job.appointmentDate) {
+      const sameDateActiveCount = jobs.filter(
+        (j) =>
+          j.appointmentDate === job.appointmentDate &&
+          j.status !== 'ยกเลิก' &&
+          j.id !== job.id
+      ).length;
+      const isDateChangeOrNew =
+        !prevJob ||
+        prevJob.appointmentDate !== job.appointmentDate ||
+        prevJob.status === 'ยกเลิก';
+      if (isDateChangeOrNew && sameDateActiveCount >= dailyLimit) {
+        showLineToast(
+          'คิวงานวันนี้เต็มแล้ว',
+          `วันที่ ${job.appointmentDate} มีคิวงานครบ ${dailyLimit} คิวแล้ว กรุณาเลือกวันอื่นหรือเพิ่มโควต้าในเมนูตั้งค่า`,
+          'error'
+        );
+        return;
+      }
+    }
+
     let updated: RepairJob[];
     if (exists) {
       updated = jobs.map((j) => (j.id === job.id ? job : j));
@@ -1392,6 +1455,29 @@ export default function App() {
     const targetJob = jobs.find((j) => j.id === jobId);
     if (!targetJob) return;
 
+    const dailyLimit =
+      typeof settings.dailyQueueLimit === 'number' && settings.dailyQueueLimit > 0
+        ? settings.dailyQueueLimit
+        : 0;
+    if (
+      dailyLimit > 0 &&
+      targetJob.status !== 'ยกเลิก' &&
+      newDate &&
+      newDate !== targetJob.appointmentDate
+    ) {
+      const targetDateActiveCount = jobs.filter(
+        (j) => j.appointmentDate === newDate && j.status !== 'ยกเลิก' && j.id !== jobId
+      ).length;
+      if (targetDateActiveCount >= dailyLimit) {
+        showLineToast(
+          'คิวงานวันที่ต้องการเลื่อนเต็มแล้ว',
+          `วันที่ ${newDate} มีคิวงานครบ ${dailyLimit} คิวแล้ว กรุณาเลือกวันอื่น`,
+          'error'
+        );
+        return;
+      }
+    }
+
     const previousDate = targetJob.appointmentDate;
     const previousTime = targetJob.appointmentTime;
 
@@ -1546,13 +1632,18 @@ export default function App() {
 
   // Auth actions
   const handleSwitchToAdmin = () => {
+    const prevRole = auth.role;
     const newAuth: AuthSession = { role: 'admin', userName: 'แอดมินเจ้าของร้าน' };
     setAuth(newAuth);
     saveCurrentAuth(newAuth);
-    // แสดงหน้าจอบูทระบบทุกครั้งเมื่อเข้าสู่หน้าแอดมิน
-    setIsBooting(true);
-    // Restore admin shop settings if cleared during user link session on same device
-    if (!settings.shopName) {
+    // แสดงหน้าจอบูทระบบเมื่อเข้าสู่หน้าแอดมิน (ยกเว้นกรณีเพิ่งบูทตอนเปิดลิงก์แอดมินไปแล้ว)
+    if (skipInitialAdminBootRef.current) {
+      skipInitialAdminBootRef.current = false;
+    } else {
+      setIsBooting(true);
+    }
+    // Restore admin shop settings if cleared/modified during user link session on same device
+    if (!settings.shopName || prevRole === 'user') {
       try {
         const backupRaw = localStorage.getItem('repair_onsite_admin_settings_backup_v1');
         if (backupRaw) {
@@ -1574,6 +1665,7 @@ export default function App() {
   };
 
   const handleSwitchToUser = (user: UserAccount) => {
+    const wasAdmin = auth.role === 'admin';
     const expiry = checkUserLinkExpiry(user.expiresAt);
     const newAuth: AuthSession = {
       role: 'user',
@@ -1587,7 +1679,9 @@ export default function App() {
     saveCurrentAuth(newAuth);
 
     if (user.linkToken) {
-      initializeFreshUserLinkEnvironment(user.linkToken);
+      initializeFreshUserLinkEnvironment(user.linkToken, {
+        switchingFromAdmin: wasAdmin,
+      });
     }
 
     if (cloudCtxRef.current && user.id) {
@@ -1604,6 +1698,8 @@ export default function App() {
 
     if (expiry.isExpired) {
       setShowExpiredWarning(true);
+    } else if (skipInitialUserBootRef.current) {
+      skipInitialUserBootRef.current = false;
     } else {
       // แสดงการบูทเข้าสู่ระบบประมาณ 3-4 วินาที พร้อมพิมพ์ดีด "สร้างสรรค์โดยช่างหน่อยชุมแพ"
       setIsBooting(true);
@@ -1755,11 +1851,13 @@ export default function App() {
               }
               setCurrentTab('queue');
             }}
+            onSelectJob={(job) => setSelectedJob(job)}
             onOpenNewJob={() => {
               setEditingJob(null);
               setNewJobDefaultDate(undefined);
               setIsJobModalOpen(true);
             }}
+            onOpenSettings={() => setCurrentTab('settings')}
             onClearAllJobs={handleClearAllJobs}
             isAdmin={isAdmin}
           />
@@ -1792,6 +1890,7 @@ export default function App() {
         {currentTab === 'calendar' && (
           <ScheduleCalendarView
             jobs={jobs}
+            dailyQueueLimit={settings.dailyQueueLimit}
             onSelectJob={(job) => setSelectedJob(job)}
             onOpenNewJob={(dateStr) => {
               setEditingJob(null);
@@ -1876,13 +1975,6 @@ export default function App() {
             onSaveSettings={handleSaveSettings}
             isAdmin={isAdmin}
             jobs={jobs}
-            cloudCtx={cloudCtx}
-            cloudUserEmail={firebaseUser?.email || null}
-            cloudSyncStatus={cloudSyncStatus}
-            lastCloudSyncAt={lastCloudSyncAt}
-            onGoogleSignIn={handleGoogleCloudSignIn}
-            onForceCloudBackup={handleForceCloudBackup}
-            onCloudSignOut={handleCloudSignOut}
             onNavigateToCreateLink={() => setCurrentTab('create_link')}
             onNavigateToSourceCode={() => setCurrentTab('source_code')}
             onExitAdmin={handleExitAdmin}
@@ -1922,6 +2014,8 @@ export default function App() {
         technicians={settings.technicians || []}
         nextQueueNumber={nextQueueNumber}
         onOpenSettings={() => setCurrentTab('settings')}
+        jobs={jobs}
+        dailyQueueLimit={settings.dailyQueueLimit}
       />
 
       {/* Modal: Job Detail Drawer / Modal */}
@@ -1995,7 +2089,7 @@ export default function App() {
       />
 
       {/* Modal: Expired Link Notice (Pop-up หมดอายุการใช้งาน สนใจใช้งานติดต่อ admin ช่างหน่อยชุมแพ 099-2256601) */}
-      {showExpiredWarning && (
+      {showExpiredWarning && !isBooting && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border-2 border-red-300 text-center space-y-5 animate-in fade-in zoom-in-95">
             <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
@@ -2054,7 +2148,7 @@ export default function App() {
 
       {/* Modal: User Link Authentication (ต้องใส่ Username & Password ก่อนเข้าใช้งานลิงก์ที่แชร์) */}
       <UserLinkLoginModal
-        isOpen={isUserLinkLoginOpen}
+        isOpen={isUserLinkLoginOpen && !isBooting}
         targetUser={pendingLinkUser}
         allUsers={users}
         onSuccess={(verifiedUser) => {
@@ -2069,6 +2163,7 @@ export default function App() {
           handleSwitchToUser(verifiedUser);
         }}
         onRequestAdminLogin={() => {
+          skipInitialAdminBootRef.current = false;
           setIsAdminPinModalOpen(true);
         }}
         onGoogleSignIn={handleGoogleCloudSignIn}
@@ -2078,10 +2173,14 @@ export default function App() {
 
       {/* Modal: Admin PIN Login (รหัสผ่าน 099-225-6601 ซ่อนรหัส) */}
       <AdminPinModal
-        isOpen={isAdminPinModalOpen}
-        onClose={() => setIsAdminPinModalOpen(false)}
+        isOpen={isAdminPinModalOpen && !isBooting}
+        onClose={() => {
+          skipInitialAdminBootRef.current = false;
+          setIsAdminPinModalOpen(false);
+        }}
         targetPassword="099-225-6601"
         onSuccess={() => {
+          skipInitialUserBootRef.current = false;
           setIsUserLinkLoginOpen(false);
           handleSwitchToAdmin();
           setCurrentTab('settings');
@@ -2098,7 +2197,14 @@ export default function App() {
       {isBooting && (
         <BootLoadingScreen
           userName={auth.userName}
-          onComplete={() => setIsBooting(false)}
+          bootContext={
+            initialUrlAdmin || auth.role === 'admin'
+              ? 'admin'
+              : isOpenedViaUserLink
+              ? 'branch'
+              : 'standard'
+          }
+          onComplete={handleBootComplete}
         />
       )}
 
