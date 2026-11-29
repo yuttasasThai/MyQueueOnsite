@@ -325,6 +325,10 @@ async function buildShopSettingsDocData(
     coverSubtitle: clip(settings.coverSubtitle ?? '', 200),
     repairCategories: safeCategories,
     technicians: safeTechnicians,
+    dailyQueueLimit:
+      typeof settings.dailyQueueLimit === 'number' && Number.isFinite(settings.dailyQueueLimit)
+        ? Math.min(100, Math.max(0, Math.floor(settings.dailyQueueLimit)))
+        : undefined,
     lineEnabled: Boolean(ln?.enabled),
     lineProvider,
     lineSendMode,
@@ -547,6 +551,10 @@ function parseCloudSettings(
     technicians: Array.isArray(settingsData.technicians)
       ? settingsData.technicians.filter((x): x is string => typeof x === 'string')
       : [],
+    dailyQueueLimit:
+      typeof settingsData.dailyQueueLimit === 'number' && Number.isFinite(settingsData.dailyQueueLimit)
+        ? Math.min(100, Math.max(0, Math.floor(settingsData.dailyQueueLimit)))
+        : undefined,
     adminPassword:
       typeof secretsData?.adminPassword === 'string' && secretsData.adminPassword
         ? secretsData.adminPassword

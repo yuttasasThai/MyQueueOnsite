@@ -1,17 +1,85 @@
-// File: /src/services/soundAlarm.ts | Revision: Rev 21 | Version: 1.5.2 | Modified: 2026-11-16
-// Audio Alarm & Speech Synthesis Service for Appointment (Before/Overdue), >2-Day Pending, Daily Queue & Warranty Alerts
-// Supports repeat loop, Android Chrome user-gesture audio unlock, voice loading, and automatic timeout stop
+// File: /src/services/soundAlarm.ts | Revision: Rev 31 | Version: 1.6.2 | Modified: 2026-11-29
+// Audio Alarm & Speech Synthesis Service for Appointment (Before/Overdue), >2-Day Pending, Daily Queue, Pending Queue Recap & Warranty Alerts
+// Supports sequential Thai TTS segments without mid-sentence cutoff, repeat loop, Android Chrome user-gesture audio unlock, and auto timeout stop
+
+import type { RepairJob } from '../types';
+
+export interface SpokenQueueRecapItem {
+  index: number;
+  job: RepairJob;
+  spokenLine: string;
+}
+
+export interface PendingQueueSpeechPlan {
+  fullText: string;
+  segments: string[];
+  items: SpokenQueueRecapItem[];
+}
+
+function extractCompactLocation(address?: string): string {
+  const raw = (address || '').trim();
+  if (!raw || raw === '-') return '';
+  // Remove phone numbers or zip codes and pick concise village/subdistrict/district hint
+  const cleaned = raw
+    .replace(/\b0\d{1,2}[-.\s]?\d{3}[-.\s]?\d{3,4}\b/g, '')
+    .replace(/\b\d{5}\b/g, '')
+    .replace(/^(บ้านเลขที่|เลขที่|หมู่บ้าน|ม\.?\d+|ซอย|ถ\.|ถนน)\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return cleaned.length > 36 ? cleaned.slice(0, 36).trim() : cleaned;
+}
+
+export function buildPendingQueueSpeech(
+  pendingJobs: RepairJob[],
+  headingPrefix?: string
+): PendingQueueSpeechPlan {
+  const count = pendingJobs.length;
+  if (count === 0) {
+    return { fullText: '', segments: [], items: [] };
+  }
+
+  const header =
+    headingPrefix && headingPrefix.trim().length > 0
+      ? headingPrefix.trim()
+      : `แจ้งเตือนทวนรายการคิวงานค้าง มีทั้งหมด ${count} คิวงาน`;
+
+  const items: SpokenQueueRecapItem[] = pendingJobs.map((job, idx) => {
+    const orderNum = idx + 1;
+    const product = (job.product || 'งานซ่อม').trim();
+    const loc = extractCompactLocation(job.customer?.address);
+    const customerName = (job.customer?.name || '').trim();
+
+    // Build concise natural Thai phrasing: "คิวงานที่ 1 ซ่อมรถไฟฟ้า บ้านใส"
+    const detailParts: string[] = [product];
+    if (loc && !product.includes(loc)) {
+      detailParts.push(loc);
+    } else if (customerName && !product.includes(customerName)) {
+      detailParts.push(customerName);
+    }
+
+    const spokenLine = `คิวงานที่ ${orderNum} ${detailParts.join(' ')}`;
+    return { index: orderNum, job, spokenLine };
+  });
+
+  const segments = [header, ...items.map((i) => i.spokenLine)];
+  const fullText = segments.join(' ... ');
+
+  return { fullText, segments, items };
+}
 
 class WarrantyAlarmService {
   private audioCtx: AudioContext | null = null;
   private isAlarmPlaying = false;
-  private alarmInterval: number | null = null;
+  private isOneShotSpeaking = false;
   private speechTimeout: number | null = null;
   private speakDispatchTimeout: number | null = null;
+  private loopNextTimeout: number | null = null;
   private autoStopTimeout: number | null = null;
   private currentSpeechText = '';
   private gestureUnlockBound = false;
   private cachedThaiVoice: SpeechSynthesisVoice | null = null;
+  private activeSessionToken = 0;
 
   constructor() {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -67,7 +135,7 @@ class WarrantyAlarmService {
   private handleUserGestureUnlock = () => {
     this.unlockAudio();
     if (!this.isAlarmPlaying) return;
-    this.playIteration();
+    this.playIteration(this.activeSessionToken);
     this.detachGestureUnlock();
   };
 
@@ -137,9 +205,32 @@ class WarrantyAlarmService {
     }
   }
 
-  // Speak Thai announcement using Web Speech API (with safe cancel->speak gap for Android Chrome)
-  private speakAnnouncement(text: string): void {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return;
+  private clearSpeechTimers(): void {
+    if (this.speechTimeout) {
+      window.clearTimeout(this.speechTimeout);
+      this.speechTimeout = null;
+    }
+    if (this.speakDispatchTimeout) {
+      window.clearTimeout(this.speakDispatchTimeout);
+      this.speakDispatchTimeout = null;
+    }
+    if (this.loopNextTimeout) {
+      window.clearTimeout(this.loopNextTimeout);
+      this.loopNextTimeout = null;
+    }
+  }
+
+  // Speak Thai announcement using Web Speech API (with safe cancel->speak gap and onFinished callback so long queue lists never clip)
+  private speakAnnouncement(
+    text: string,
+    sessionToken: number,
+    onFinished?: () => void
+  ): void {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) {
+      if (onFinished) onFinished();
+      return;
+    }
+
     try {
       window.speechSynthesis.cancel();
       if (this.speakDispatchTimeout) {
@@ -147,7 +238,7 @@ class WarrantyAlarmService {
       }
 
       this.speakDispatchTimeout = window.setTimeout(() => {
-        if (!this.isAlarmPlaying && text !== this.currentSpeechText) return;
+        if (sessionToken !== this.activeSessionToken) return;
         try {
           this.refreshThaiVoice();
           const utterance = new SpeechSynthesisUtterance(text);
@@ -160,20 +251,39 @@ class WarrantyAlarmService {
             utterance.voice = this.cachedThaiVoice;
           }
 
+          let completed = false;
+          const finishOnce = () => {
+            if (completed) return;
+            completed = true;
+            window.clearTimeout(fallbackTimer);
+            if (sessionToken === this.activeSessionToken && onFinished) {
+              onFinished();
+            }
+          };
+
+          // Safety fallback in case browser TTS omits onend event
+          const estimatedMs = Math.min(45000, Math.max(7000, text.length * 140 + 2500));
+          const fallbackTimer = window.setTimeout(finishOnce, estimatedMs);
+
+          utterance.onend = finishOnce;
+          utterance.onerror = finishOnce;
+
           window.speechSynthesis.speak(utterance);
         } catch (err) {
           console.warn('Speech synthesis speak error:', err);
+          if (onFinished) onFinished();
         }
-      }, 60);
+      }, 70);
     } catch (e) {
       console.warn('Speech synthesis error:', e);
+      if (onFinished) onFinished();
     }
   }
 
   /**
    * Start repeated alarm loop:
    * 1. Beep alarm sound + Thai voice speech
-   * 2. Repeat every 7.5 seconds until stopped or maxDurationMs expires
+   * 2. Waits until speech completes + 2.8 seconds pause before repeating (never cuts off long queue readouts)
    */
   public startAlarm(
     announcementText: string,
@@ -183,18 +293,11 @@ class WarrantyAlarmService {
     this.stopAlarm();
     this.currentSpeechText = announcementText;
     this.isAlarmPlaying = true;
+    const sessionToken = ++this.activeSessionToken;
     this.attachGestureUnlock();
 
-    // Run first iteration immediately
-    this.playIteration();
+    this.playIteration(sessionToken);
 
-    // Loop every 7.5 seconds
-    this.alarmInterval = window.setInterval(() => {
-      if (!this.isAlarmPlaying) return;
-      this.playIteration();
-    }, 7500);
-
-    // Optional automatic stop timer (e.g. 5 minutes = 300,000 ms)
     if (maxDurationMs && maxDurationMs > 0) {
       this.autoStopTimeout = window.setTimeout(() => {
         this.stopAlarm();
@@ -205,17 +308,76 @@ class WarrantyAlarmService {
     }
   }
 
-  private playIteration(): void {
+  private playIteration(sessionToken: number): void {
+    if (!this.isAlarmPlaying || sessionToken !== this.activeSessionToken) return;
+    this.clearSpeechTimers();
     this.playAlertBeep();
 
-    if (this.speechTimeout) {
-      window.clearTimeout(this.speechTimeout);
-    }
     this.speechTimeout = window.setTimeout(() => {
-      if (this.isAlarmPlaying && this.currentSpeechText) {
-        this.speakAnnouncement(this.currentSpeechText);
+      if (!this.isAlarmPlaying || sessionToken !== this.activeSessionToken) return;
+      if (this.currentSpeechText) {
+        this.speakAnnouncement(this.currentSpeechText, sessionToken, () => {
+          if (!this.isAlarmPlaying || sessionToken !== this.activeSessionToken) return;
+          this.loopNextTimeout = window.setTimeout(() => {
+            this.playIteration(sessionToken);
+          }, 2800);
+        });
+      } else {
+        this.loopNextTimeout = window.setTimeout(() => {
+          this.playIteration(sessionToken);
+        }, 7000);
       }
     }, 550);
+  }
+
+  /**
+   * Speak multiple segments sequentially (e.g. header + "คิวงานที่ 1 ...", "คิวงานที่ 2 ...")
+   * Reports index of current segment for live UI highlighting
+   */
+  public speakSegmentsOnce(
+    segments: string[],
+    options?: {
+      playBeep?: boolean;
+      onItemStart?: (segmentIndex: number) => void;
+      onComplete?: () => void;
+    }
+  ): void {
+    this.stopAlarm();
+    const cleanSegments = segments.map((s) => s.trim()).filter(Boolean);
+    if (cleanSegments.length === 0) {
+      options?.onComplete?.();
+      return;
+    }
+
+    this.unlockAudio();
+    this.isOneShotSpeaking = true;
+    const sessionToken = ++this.activeSessionToken;
+
+    if (options?.playBeep !== false) {
+      this.playAlertBeep();
+    }
+
+    const speakIndex = (idx: number) => {
+      if (!this.isOneShotSpeaking || sessionToken !== this.activeSessionToken) return;
+      if (idx >= cleanSegments.length) {
+        this.isOneShotSpeaking = false;
+        options?.onComplete?.();
+        return;
+      }
+
+      options?.onItemStart?.(idx);
+      this.speakAnnouncement(cleanSegments[idx], sessionToken, () => {
+        if (!this.isOneShotSpeaking || sessionToken !== this.activeSessionToken) return;
+        this.loopNextTimeout = window.setTimeout(() => {
+          speakIndex(idx + 1);
+        }, 250);
+      });
+    };
+
+    this.speechTimeout = window.setTimeout(
+      () => speakIndex(0),
+      options?.playBeep !== false ? 520 : 60
+    );
   }
 
   /**
@@ -223,19 +385,10 @@ class WarrantyAlarmService {
    */
   public stopAlarm(): void {
     this.isAlarmPlaying = false;
+    this.isOneShotSpeaking = false;
+    this.activeSessionToken += 1;
     this.detachGestureUnlock();
-    if (this.alarmInterval) {
-      window.clearInterval(this.alarmInterval);
-      this.alarmInterval = null;
-    }
-    if (this.speechTimeout) {
-      window.clearTimeout(this.speechTimeout);
-      this.speechTimeout = null;
-    }
-    if (this.speakDispatchTimeout) {
-      window.clearTimeout(this.speakDispatchTimeout);
-      this.speakDispatchTimeout = null;
-    }
+    this.clearSpeechTimers();
     if (this.autoStopTimeout) {
       window.clearTimeout(this.autoStopTimeout);
       this.autoStopTimeout = null;
@@ -248,17 +401,22 @@ class WarrantyAlarmService {
   }
 
   public playOnce(speechText?: string): void {
+    this.stopAlarm();
     this.unlockAudio();
     this.playAlertBeep();
     if (speechText) {
-      window.setTimeout(() => {
-        this.speakAnnouncement(speechText);
+      this.isOneShotSpeaking = true;
+      const sessionToken = ++this.activeSessionToken;
+      this.speechTimeout = window.setTimeout(() => {
+        this.speakAnnouncement(speechText, sessionToken, () => {
+          this.isOneShotSpeaking = false;
+        });
       }, 500);
     }
   }
 
   public isPlaying(): boolean {
-    return this.isAlarmPlaying;
+    return this.isAlarmPlaying || this.isOneShotSpeaking;
   }
 }
 
