@@ -1,8 +1,8 @@
-// File: /src/version.ts | Revision: Rev 31 | Version: 1.6.2 | Modified: 2026-11-29
+// File: /src/version.ts | Revision: Rev 32 | Version: 1.6.3 | Modified: 2026-11-29
 // ระบบจัดเก็บข้อมูลเวอร์ชันและประวัติการแก้ไขไฟล์ (Revision Tracking)
 
-export const APP_VERSION = '1.6.2';
-export const APP_REVISION = 'Rev 31';
+export const APP_VERSION = '1.6.3';
+export const APP_REVISION = 'Rev 32';
 export const APP_RELEASE_DATE = '2026-11-29';
 
 export interface RevisionRecord {
@@ -14,6 +14,32 @@ export interface RevisionRecord {
 }
 
 export const REVISION_HISTORY: RevisionRecord[] = [
+  {
+    revision: 'Rev 32',
+    version: '1.6.3',
+    date: '2026-11-29',
+    description:
+      'อัปเดตเวอร์ชัน 1.6.3: 1) แก้ไข React error #310 ในหน้าสร้างคิวงาน (JobModal) ให้เปิดรับงานใหม่ได้เสถียร 100%, 2) จัดเรียงลำดับช่องกรอกหน้าสร้างคิวงานใหม่ (ชื่อลูกค้า → เบอร์โทร/ไม่มีเบอร์ → หมู่บ้าน → อำเภอ → จังหวัด พร้อมพิมพ์และ Filter ค้นหาได้ทั้ง 3 ช่อง → บังคับใส่หมวดงานซ่อม → อาการเสียไม่บังคับ → ราคาประเมินไม่บังคับ → นำระยะประกันออกไปใส่ตอนปิดงานแทน), 3) ปิดหน้าแผนที่และนำเมนูแผนที่ออกจากแถบด้านซ้าย, 4) บังคับแสดงหน้าจอ Boot Screen ทุกครั้งที่เปิดโปรแกรมทั้งลิงก์แอดมิน ลิงก์สาขา และหน้าหลัก, 5) เพิ่มหน้ากากปิดยอดเงินรายได้ (฿xxxx) พร้อมปุ่มกดเปิด-ปิดดูเอง และยืนยันซ้ำ 2 ขั้นตอนก่อนล้างข้อมูล, 6) นำส่วนฐานข้อมูลคลาวด์ออกจากหน้าตั้งค่า',
+    modifiedFiles: [
+      'src/version.ts',
+      'package.json',
+      'vite.config.ts',
+      'public/alarm-sw.js',
+      'server.ts',
+      'api/health.ts',
+      'src/types.ts',
+      'src/data/thaiLocations.ts',
+      'src/components/FilterCombobox.tsx',
+      'src/components/JobModal.tsx',
+      'src/components/BootLoadingScreen.tsx',
+      'src/components/Navbar.tsx',
+      'src/components/RevenueView.tsx',
+      'src/components/HeroCover.tsx',
+      'src/components/AdminSettings.tsx',
+      'src/services/rawSourceBundle.ts',
+      'src/App.tsx',
+    ],
+  },
   {
     revision: 'Rev 31',
     version: '1.6.2',

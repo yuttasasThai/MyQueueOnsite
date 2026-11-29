@@ -10,7 +10,6 @@ import { PrintableWorkOrder } from './components/PrintableWorkOrder';
 import { AdminSettings } from './components/AdminSettings';
 import { CreateUserLinkPage } from './components/CreateUserLinkPage';
 import { ScheduleCalendarView } from './components/ScheduleCalendarView';
-import { JobsMapView } from './components/JobsMapView';
 import { RevenueView } from './components/RevenueView';
 import { UserLoginModal } from './components/UserLoginModal';
 import { UserLinkLoginModal } from './components/UserLinkLoginModal';
@@ -1895,18 +1894,6 @@ export default function App() {
             onOpenNewJob={(dateStr) => {
               setEditingJob(null);
               setNewJobDefaultDate(dateStr);
-              setIsJobModalOpen(true);
-            }}
-          />
-        )}
-
-        {currentTab === 'map' && (
-          <JobsMapView
-            jobs={jobs}
-            onSelectJob={(job) => setSelectedJob(job)}
-            onOpenNewJob={() => {
-              setEditingJob(null);
-              setNewJobDefaultDate(undefined);
               setIsJobModalOpen(true);
             }}
           />

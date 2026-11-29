@@ -14,6 +14,9 @@ export interface CustomerInfo {
   lineId: string;
   facebook: string;
   address: string;
+  village?: string; // หมู่บ้าน
+  district?: string; // อำเภอ/เขต
+  province?: string; // จังหวัด
   mapCoordinates?: string; // e.g. "13.7563,100.5018" or address for Google Maps
 }
 
@@ -150,4 +153,4 @@ export interface UserAccount {
   notes?: string;
 }
 
-export type ViewTab = 'dashboard' | 'queue' | 'calendar' | 'map' | 'revenue' | 'create_link' | 'source_code' | 'settings';
+export type ViewTab = 'dashboard' | 'queue' | 'calendar' | 'revenue' | 'create_link' | 'source_code' | 'settings';
