@@ -1,5 +1,5 @@
 // File: /src/components/BootLoadingScreen.tsx | Revision: Rev 11 | Version: 1.2.6 | Modified: 2026-11-13
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Terminal, Wrench } from 'lucide-react';
 import { APP_VERSION, APP_REVISION } from '../version';
 import { DEFAULT_COVER_IMAGE } from '../data/initialData';
@@ -7,17 +7,23 @@ import { DEFAULT_COVER_IMAGE } from '../data/initialData';
 interface BootLoadingScreenProps {
   onComplete: () => void;
   userName?: string;
+  bootContext?: 'admin' | 'branch' | 'standard';
 }
 
 export const BootLoadingScreen: React.FC<BootLoadingScreenProps> = ({
   onComplete,
   userName,
+  bootContext = 'standard',
 }) => {
   const [progress, setProgress] = useState(0);
   const [typedText, setTypedText] = useState('');
   const fullText = 'สร้างสรรค์โดยช่างหน่อยชุมแพ';
   const [bootLogs, setBootLogs] = useState<string[]>([]);
-  const isAdminBoot = Boolean(userName && userName.includes('แอดมิน'));
+  const isAdminVerified = Boolean(userName && userName.includes('แอดมิน'));
+  const isAdminBoot = bootContext === 'admin' || isAdminVerified;
+  const isBranchBoot = bootContext === 'branch';
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   // 1. Typewriter effect for "สร้างสรรค์โดยช่างหน่อยชุมแพ"
   useEffect(() => {
@@ -39,15 +45,18 @@ export const BootLoadingScreen: React.FC<BootLoadingScreenProps> = ({
     const startTime = Date.now();
     const duration = 3500; // 3.5 seconds
 
+    const authLogText = isAdminVerified
+      ? 'AUTH: Admin password verified - unlocking admin console...'
+      : isAdminBoot
+      ? 'AUTH: Admin link detected - preparing PIN verification...'
+      : isBranchBoot
+      ? 'AUTH: Branch link detected - preparing branch workspace...'
+      : 'AUTH: Session verified - launching workspace...';
+
     const logMessages = [
       { time: 300, text: 'CORE: Initializing Onsite Repair Service v' + APP_VERSION },
       { time: 900, text: 'DATABASE: Loading offline cache & job queues... OK' },
-      {
-        time: 1600,
-        text: isAdminBoot
-          ? 'AUTH: Admin password verified - unlocking admin console...'
-          : 'AUTH: Session verified - launching workspace...',
-      },
+      { time: 1600, text: authLogText },
       { time: 2300, text: 'MODULES: Calendar, alarms & LINE Notify ready' },
       { time: 3000, text: 'SYSTEM: Boot 100% complete. Launching app...' },
     ];
@@ -65,16 +74,16 @@ export const BootLoadingScreen: React.FC<BootLoadingScreenProps> = ({
       if (elapsed >= duration) {
         clearInterval(timer);
         setTimeout(() => {
-          onComplete();
+          onCompleteRef.current();
         }, 150);
       }
     }, 40);
 
     return () => clearInterval(timer);
-  }, [onComplete]);
+  }, []);
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950 text-emerald-400 flex items-center justify-center p-3 sm:p-4 font-mono select-none overflow-hidden">
+    <div className="fixed inset-0 z-[70] bg-slate-950 text-emerald-400 flex items-center justify-center p-3 sm:p-4 font-mono select-none overflow-hidden">
       {/* Background radial glow */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.12)_0%,rgba(2,6,23,0.98)_75%)] pointer-events-none" />
 

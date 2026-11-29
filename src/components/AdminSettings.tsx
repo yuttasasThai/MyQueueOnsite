@@ -28,9 +28,6 @@ import {
   Copy,
   Link2,
   AlarmClock,
-  Cloud,
-  CloudOff,
-  LogOut,
   ShieldCheck,
   MessageSquare,
   Link as LinkIcon,
@@ -46,7 +43,7 @@ import {
   SmsNotifySettings,
   SmsProvider,
 } from '../types';
-import { COVER_PRESETS, resolveCoverImage } from '../data/initialData';
+import { COVER_PRESETS, INITIAL_SHOP_SETTINGS, resolveCoverImage } from '../data/initialData';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   sendLineNotification,
@@ -66,20 +63,12 @@ import {
   formatTestSms,
   sendSmsNotification,
 } from '../services/smsNotify';
-import type { CloudSessionContext } from '../services/cloudSync';
 
 interface AdminSettingsProps {
   settings: ShopSettings;
   onSaveSettings: (newSettings: ShopSettings) => void;
   isAdmin?: boolean;
   jobs?: RepairJob[];
-  cloudCtx?: CloudSessionContext | null;
-  cloudUserEmail?: string | null;
-  cloudSyncStatus?: 'disconnected' | 'syncing' | 'synced' | 'error';
-  lastCloudSyncAt?: string | null;
-  onGoogleSignIn?: () => Promise<void> | void;
-  onForceCloudBackup?: () => Promise<void> | void;
-  onCloudSignOut?: () => Promise<void> | void;
   onNavigateToCreateLink?: () => void;
   onNavigateToSourceCode?: () => void;
   onExitAdmin?: () => void;
@@ -90,13 +79,6 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
   onSaveSettings,
   isAdmin = true,
   jobs = [],
-  cloudCtx = null,
-  cloudUserEmail = null,
-  cloudSyncStatus = 'disconnected',
-  lastCloudSyncAt = null,
-  onGoogleSignIn,
-  onForceCloudBackup,
-  onCloudSignOut,
   onNavigateToCreateLink,
   onNavigateToSourceCode,
   onExitAdmin,
@@ -122,9 +104,9 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
   const defaultSmsCfg = (prev?: Partial<SmsNotifySettings>): SmsNotifySettings =>
     resolveSmsSettings(prev);
 
-  // Shop Settings Form State (สำหรับ User ไม่แสดงค่าเดิมของร้าน/หน้าปกที่ค้างไว้)
+  // Shop Settings Form State (สำหรับลิงก์สาขา/User ไม่ใส่ค่าเดิมของร้าน/แอดมินค้างไว้ ให้ผู้ใช้งานกรอกเอง)
   const sanitizeForRole = (s: ShopSettings): ShopSettings => {
-    const base = {
+    const base: ShopSettings = {
       ...s,
       lineNotify: defaultLineCfg(s.lineNotify),
       smsNotify: defaultSmsCfg(s.smsNotify),
@@ -134,11 +116,22 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
     if (!isAdmin) {
       return {
         ...base,
-        coverTitle: base.coverTitle === 'Repair Onsite Service' ? '' : base.coverTitle || '',
-        coverSubtitle: base.coverSubtitle === 'ช่างหน่อยชุมแพ' ? '' : base.coverSubtitle || '',
+        shopName: base.shopName === INITIAL_SHOP_SETTINGS.shopName ? '' : base.shopName || '',
+        phone: base.phone === INITIAL_SHOP_SETTINGS.phone ? '' : base.phone || '',
+        lineId: base.lineId === INITIAL_SHOP_SETTINGS.lineId ? '' : base.lineId || '',
+        lineUrl: base.lineUrl === INITIAL_SHOP_SETTINGS.lineUrl ? '' : base.lineUrl || '',
+        facebook: base.facebook === INITIAL_SHOP_SETTINGS.facebook ? '' : base.facebook || '',
+        facebookUrl: base.facebookUrl === INITIAL_SHOP_SETTINGS.facebookUrl ? '' : base.facebookUrl || '',
+        address: base.address === INITIAL_SHOP_SETTINGS.address ? '' : base.address || '',
+        coverTitle: base.coverTitle === INITIAL_SHOP_SETTINGS.coverTitle ? '' : base.coverTitle || '',
+        coverSubtitle: base.coverSubtitle === INITIAL_SHOP_SETTINGS.coverSubtitle ? '' : base.coverSubtitle || '',
       };
     }
-    return base;
+    return {
+      ...base,
+      dailyQueueLimit:
+        typeof base.dailyQueueLimit === 'number' ? base.dailyQueueLimit : INITIAL_SHOP_SETTINGS.dailyQueueLimit,
+    };
   };
 
   const [formData, setFormData] = useState<ShopSettings>(() => sanitizeForRole(settings));
@@ -211,6 +204,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
   const [notificationLogs, setNotificationLogs] = useState<NotificationLog[]>(() =>
     loadNotificationLogs()
   );
+  const [clearLogsStep, setClearLogsStep] = useState<0 | 1 | 2>(0);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
   // SMS Customer Notification Testing State
@@ -325,12 +319,16 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
     setIsTestingSms(false);
   };
 
-  // Clear notification logs
+  // Clear notification logs (with 2-step confirmation)
   const handleClearLogs = () => {
-    if (confirm('คุณต้องการลบประวัติการแจ้งเตือนทั้งหมดหรือไม่?')) {
-      clearNotificationLogs();
-      setNotificationLogs([]);
-    }
+    setClearLogsStep(1);
+  };
+
+  const handleConfirmClearLogs = () => {
+    if (clearLogsStep !== 2) return;
+    clearNotificationLogs();
+    setNotificationLogs([]);
+    setClearLogsStep(0);
   };
 
   // Handle File Upload for Cover Image / Button Icon
@@ -404,7 +402,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
 
         {!isAdmin && (
           <div className="flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-medium">
-            <span>ตั้งค่าพื้นฐาน: เปลี่ยนไอค่อนปุ่มและข้อความหน้าปก</span>
+            <span>ตั้งค่าสาขาของคุณ: กรอกข้อมูลร้านค้า กำหนดคิวรายวัน และเลือกไอคอนได้ด้วยตนเอง</span>
           </div>
         )}
       </div>
@@ -419,7 +417,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-white">ศูนย์จัดการแอดมิน (Admin Console)</h3>
               <p className="text-xs text-slate-300">
-                สร้าง Link User, ดาวน์โหลด Source Code และจัดการฐานข้อมูลคลาวด์
+                สร้าง Link User และดาวน์โหลด Source Code
               </p>
             </div>
           </div>
@@ -464,123 +462,6 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
       {/* TAB 1: SHOP & BUTTON ICON SETTINGS */}
       {subTab === 'shop' && (
         <form onSubmit={handleSaveShop} className="space-y-6">
-          {/* Card 0: ฐานข้อมูลคลาวด์ & ซิงค์ข้ามเครื่อง (Firebase Cloud Sync) */}
-          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    cloudUserEmail
-                      ? 'bg-emerald-100 text-emerald-700'
-                      : 'bg-blue-100 text-blue-700'
-                  }`}
-                >
-                  {cloudUserEmail ? (
-                    <Cloud className="w-5 h-5" />
-                  ) : (
-                    <CloudOff className="w-5 h-5" />
-                  )}
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900 text-base flex items-center gap-2 flex-wrap">
-                    <span>ฐานข้อมูลคลาวด์ & ซิงค์ข้ามเครื่อง</span>
-                    {cloudUserEmail ? (
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                        ซิงค์อัตโนมัติ
-                      </span>
-                    ) : (
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                        เก็บเฉพาะในเครื่องนี้
-                      </span>
-                    )}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    ผูกข้อมูลคิวงาน การตั้งค่าร้าน รูปถ่าย และข้อมูลแอดมิน/User ID ไว้บนคลาวด์ เปลี่ยนโทรศัพท์เครื่องใหม่ข้อมูลไม่หาย
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                {cloudUserEmail ? (
-                  <>
-                    {onForceCloudBackup && (
-                      <button
-                        type="button"
-                        disabled={cloudSyncStatus === 'syncing'}
-                        onClick={() => onForceCloudBackup()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
-                      >
-                        <RefreshCw
-                          className={`w-3.5 h-3.5 ${
-                            cloudSyncStatus === 'syncing' ? 'animate-spin' : ''
-                          }`}
-                        />
-                        <span>สำรองข้อมูลขึ้นคลาวด์ทันที</span>
-                      </button>
-                    )}
-                    {onCloudSignOut && (
-                      <button
-                        type="button"
-                        onClick={() => onCloudSignOut()}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <LogOut className="w-3.5 h-3.5" />
-                        <span>ออกจากคลาวด์</span>
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  onGoogleSignIn && (
-                    <button
-                      type="button"
-                      disabled={cloudSyncStatus === 'syncing'}
-                      onClick={() => onGoogleSignIn()}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
-                    >
-                      <Cloud className="w-4 h-4" />
-                      <span>
-                        {cloudSyncStatus === 'syncing'
-                          ? 'กำลังเชื่อมต่อ...'
-                          : 'เข้าสู่ระบบ Google (สำรองข้อมูลข้ามเครื่อง)'}
-                      </span>
-                    </button>
-                  )
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-                <div className="text-[11px] text-slate-500">บัญชีคลาวด์ (Google)</div>
-                <div className="font-bold text-slate-900 truncate mt-0.5">
-                  {cloudUserEmail || 'ยังไม่เชื่อมต่อ'}
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-                <div className="text-[11px] text-slate-500">รหัสฐานข้อมูล / User ID</div>
-                <div className="font-bold text-slate-900 truncate mt-0.5 flex items-center gap-1">
-                  {cloudCtx?.isAdmin && (
-                    <ShieldCheck className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  )}
-                  <span className="truncate font-mono">
-                    {cloudCtx
-                      ? cloudCtx.linkedUsername ||
-                        cloudCtx.linkedUserId ||
-                        cloudCtx.workspaceId
-                      : 'LocalStorage'}
-                  </span>
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-                <div className="text-[11px] text-slate-500">รายการคิวงาน & ซิงค์ล่าสุด</div>
-                <div className="font-bold text-slate-900 mt-0.5">
-                  {jobs.length} คิวงาน
-                  {lastCloudSyncAt ? ` · ${lastCloudSyncAt}` : ''}
-                </div>
-              </div>
-            </div>
-          </div>
-
           {/* Card 1: ไอค่อนปุ่ม สร้างคิวงานใหม่ (6 สไตล์) */}
           <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -837,17 +718,104 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
             </div>
           </div>
 
-          {/* Card 2: Shop Contact Details — เฉพาะแอดมินเท่านั้น (ลบออกจากหน้าลิงก์ User) */}
-          {isAdmin && (
+          {/* Card 1.8: กำหนดจำนวนคิวงานสูงสุดต่อวัน */}
+          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Clock className="w-5 h-5 text-blue-600 shrink-0" />
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base">
+                    กำหนดคิวงานสูงสุดแต่ละวัน (Daily Queue Limit)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    จำกัดจำนวนคิวงานที่รับได้ต่อวัน เช่น ไม่เกิน 4 คิว/วัน (ใส่ 0 หรือเว้นว่างหากไม่ต้องการจำกัด)
+                  </p>
+                </div>
+              </div>
+
+              <div className="text-xs font-bold text-blue-800 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg whitespace-nowrap shrink-0 tabular-nums">
+                {typeof formData.dailyQueueLimit === 'number' && formData.dailyQueueLimit > 0
+                  ? `จำกัดไม่เกิน ${formData.dailyQueueLimit} คิว/วัน`
+                  : formData.dailyQueueLimit === 0
+                  ? 'ไม่จำกัดคิวต่อวัน'
+                  : 'ยังไม่ระบุ (กรอกได้เอง)'}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { label: 'ไม่จำกัด (0)', val: 0 },
+                { label: '2 คิว/วัน', val: 2 },
+                { label: '3 คิว/วัน', val: 3 },
+                { label: '4 คิว/วัน', val: 4 },
+                { label: '5 คิว/วัน', val: 5 },
+                { label: '6 คิว/วัน', val: 6 },
+                { label: '8 คิว/วัน', val: 8 },
+                { label: '10 คิว/วัน', val: 10 },
+              ].map((preset) => {
+                const isActive = formData.dailyQueueLimit === preset.val;
+                return (
+                  <button
+                    key={preset.val}
+                    type="button"
+                    onClick={() => {
+                      const updated: ShopSettings = { ...formData, dailyQueueLimit: preset.val };
+                      setFormData(updated);
+                      onSaveSettings(updated);
+                      setIsSaved(true);
+                      setTimeout(() => setIsSaved(false), 2500);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+                      isActive
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end pt-1">
+              <div>
+                <label className="text-xs font-semibold text-slate-700 block mb-1">
+                  ระบุจำนวนคิวงานสูงสุดต่อวันด้วยตนเอง (คิว/วัน)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={formData.dailyQueueLimit ?? ''}
+                  onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    if (raw === '') {
+                      setFormData({ ...formData, dailyQueueLimit: undefined });
+                      return;
+                    }
+                    const num = Math.min(100, Math.max(0, Math.floor(Number(raw) || 0)));
+                    setFormData({ ...formData, dailyQueueLimit: num });
+                  }}
+                  placeholder="กรอกจำนวนคิวต่อวัน เช่น 4 (หรือ 0 = ไม่จำกัด)"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono tabular-nums"
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                เมื่อวันนัดหมายใดมีคิวงานครบตามจำนวนที่กำหนดแล้ว ระบบจะแจ้งเตือนและป้องกันการรับงานซ้ำเกินโควตาในวันนั้น (ไม่นับงานที่ยกเลิก) พร้อมใช้เป็นเป้าหมายคิวงานรายวันบนหน้าหลัก
+              </p>
+            </div>
+          </div>
+
+          {/* Card 2: Shop Contact Details — เปิดให้ทั้ง Admin และ User สาขากรอกเอง (ลิงก์สาขาเริ่มต้นเป็นค่าว่าง) */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
             <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
               <Store className="w-5 h-5 text-blue-600" />
               <div>
                 <h3 className="font-bold text-slate-900 text-base">
-                  ข้อมูลร้านค้า & ช่องทางติดต่อ
+                  {isAdmin ? 'ข้อมูลร้านค้า & ช่องทางติดต่อ' : 'ข้อมูลร้าน / สาขา & ช่องทางติดต่อ (กรอกด้วยตนเอง)'}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  ชื่อร้าน, เบอร์โทร, LINE, และ Facebook จะนำไปแสดงที่แถบข้อมูลและใบส่งงาน
+                  ชื่อร้าน, เบอร์โทร, LINE, และ Facebook จะนำไปแสดงในใบส่งงานและข้อความแจ้งเตือน
                 </p>
               </div>
             </div>
@@ -856,16 +824,16 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
               {/* Shop Name */}
               <div className="sm:col-span-2">
                 <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  ชื่อร้าน (Shop Name) *
+                  ชื่อร้าน / ชื่อสาขา {isAdmin ? '*' : ''}
                 </label>
                 <div className="relative">
                   <Store className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    required
+                    required={isAdmin}
                     value={formData.shopName}
                     onChange={(e) => setFormData({ ...formData, shopName: e.target.value })}
-                    placeholder="โปรซ่อมด่วน Onsite Service"
+                    placeholder={isAdmin ? 'ชื่อร้านค้า / ศูนย์บริการ' : 'กรอกชื่อร้านหรือชื่อสาขาของคุณ'}
                     className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -874,16 +842,16 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
               {/* Phone */}
               <div>
                 <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  เบอร์โทรศัพท์ร้าน *
+                  เบอร์โทรศัพท์ติดต่อ {isAdmin ? '*' : ''}
                 </label>
                 <div className="relative">
                   <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    required
+                    required={isAdmin}
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder="089-765-4321"
+                    placeholder={isAdmin ? 'กรอกเบอร์โทรศัพท์ร้าน' : 'กรอกเบอร์โทรศัพท์สาขา'}
                     className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
                   />
                 </div>
@@ -892,7 +860,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
               {/* LINE ID */}
               <div>
                 <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  LINE ID (เช่น @proonsite)
+                  LINE ID ร้าน / สาขา
                 </label>
                 <div className="relative">
                   <MessageCircle className="w-4 h-4 text-emerald-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -900,7 +868,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
                     type="text"
                     value={formData.lineId}
                     onChange={(e) => setFormData({ ...formData, lineId: e.target.value })}
-                    placeholder="@proonsite"
+                    placeholder="กรอก LINE ID (หากมี)"
                     className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -917,7 +885,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
                     type="text"
                     value={formData.facebook}
                     onChange={(e) => setFormData({ ...formData, facebook: e.target.value })}
-                    placeholder="Pro Onsite Service ช่างซ่อมถึงบ้าน"
+                    placeholder="กรอกชื่อเพจ หรือลิงก์ Facebook (หากมี)"
                     className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -934,14 +902,13 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
                     type="text"
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    placeholder="88/19 ถนนสุขุมวิท..."
+                    placeholder="กรอกที่อยู่ร้าน / สาขา"
                     className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
               </div>
             </div>
           </div>
-          )}
 
           {/* Card 3: แจ้งเตือนก่อนเวลานัด 30 นาที & ติดตั้งแอปลงมือถือ (PWA) */}
           <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3">
@@ -2373,6 +2340,88 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
                 )}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2-Step Confirmation Modal: Clear Notification Logs */}
+      {clearLogsStep > 0 && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setClearLogsStep(0)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-sm w-full p-5 text-slate-900 shadow-2xl border-2 border-rose-200 space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between text-[11px] font-bold">
+              <span className="px-2.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">
+                ยืนยันขั้นที่ {clearLogsStep} / 2
+              </span>
+              <span className="text-slate-500 font-mono tabular-nums">
+                {notificationLogs.length} รายการ
+              </span>
+            </div>
+
+            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+
+            {clearLogsStep === 1 ? (
+              <>
+                <div className="space-y-1">
+                  <h4 className="text-base font-bold text-slate-900">
+                    ล้างประวัติการแจ้งเตือนทั้งหมด?
+                  </h4>
+                  <p className="text-xs text-slate-600">
+                    ระบบจะลบประวัติการแจ้งเตือน LINE และ SMS จำนวน {notificationLogs.length} รายการ
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setClearLogsStep(0)}
+                    className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClearLogsStep(2)}
+                    className="flex-1 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    ดำเนินการต่อ (1/2)
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <h4 className="text-base font-bold text-rose-700">
+                    ยืนยันซ้ำอีกครั้ง: ล้างประวัติถาวร?
+                  </h4>
+                  <p className="text-xs text-slate-600">
+                    กดยืนยันครั้งที่ 2 เพื่อลบประวัติทั้งหมดทันที (ไม่สามารถกู้คืนได้)
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setClearLogsStep(0)}
+                    className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmClearLogs}
+                    className="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    ยืนยันล้างประวัติ (2/2)
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

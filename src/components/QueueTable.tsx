@@ -21,12 +21,15 @@ import {
   Award,
   Ban,
   MessageSquare,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { RepairJob, RepairStatus, ShopSettings } from '../types';
 import { INITIAL_SHOP_SETTINGS } from '../data/initialData';
 import { getWarrantyStatus } from '../services/storage';
 import { getTotalJobPhotosCount } from '../services/imageUtils';
 import { addNotificationLog } from '../services/lineNotify';
+import { buildPendingQueueSpeech, warrantyAlarmService } from '../services/soundAlarm';
 import {
   buildDeviceSmsUri,
   cleanSmsPhone,
@@ -92,6 +95,17 @@ export const QueueTable: React.FC<QueueTableProps> = ({
   const [editingStatusJob, setEditingStatusJob] = useState<RepairJob | null>(null);
   const [reschedulingJob, setReschedulingJob] = useState<RepairJob | null>(null);
   const [cancellingJob, setCancellingJob] = useState<RepairJob | null>(null);
+  const [isRecapPlaying, setIsRecapPlaying] = useState(false);
+  const startedRecapRef = React.useRef(false);
+
+  React.useEffect(() => {
+    return () => {
+      if (startedRecapRef.current) {
+        warrantyAlarmService.stopAlarm();
+        startedRecapRef.current = false;
+      }
+    };
+  }, []);
 
   React.useEffect(() => {
     if (initialStatusFilter) {
@@ -102,6 +116,35 @@ export const QueueTable: React.FC<QueueTableProps> = ({
   React.useEffect(() => {
     setActiveSheet(initialSheet);
   }, [initialSheet]);
+
+  const pendingQueueJobs = useMemo(
+    () =>
+      jobs.filter(
+        (j) => j.status !== 'ซ่อมแล้ว' && j.status !== 'ปิดงาน' && j.status !== 'ยกเลิก'
+      ),
+    [jobs]
+  );
+
+  const handleToggleQueueRecap = () => {
+    if (isRecapPlaying) {
+      startedRecapRef.current = false;
+      warrantyAlarmService.stopAlarm();
+      setIsRecapPlaying(false);
+      return;
+    }
+    if (pendingQueueJobs.length === 0) return;
+    const plan = buildPendingQueueSpeech(pendingQueueJobs);
+    if (plan.segments.length === 0) return;
+    startedRecapRef.current = true;
+    setIsRecapPlaying(true);
+    warrantyAlarmService.speakSegmentsOnce(plan.segments, {
+      playBeep: true,
+      onComplete: () => {
+        startedRecapRef.current = false;
+        setIsRecapPlaying(false);
+      },
+    });
+  };
 
   const filteredJobs = useMemo(() => {
     return jobs.filter((job) => {
@@ -479,6 +522,34 @@ export const QueueTable: React.FC<QueueTableProps> = ({
                 }`}
               >
                 เฉพาะงานของฉัน
+              </button>
+            )}
+
+            {activeSheet === 'all' && (
+              <button
+                type="button"
+                onClick={handleToggleQueueRecap}
+                disabled={pendingQueueJobs.length === 0 && !isRecapPlaying}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 border ${
+                  pendingQueueJobs.length === 0 && !isRecapPlaying
+                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                    : isRecapPlaying
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700 cursor-pointer'
+                    : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 cursor-pointer'
+                }`}
+                title="อ่านออกเสียงทวนรายการคิวงานค้างทีละคิว"
+              >
+                {isRecapPlaying ? (
+                  <>
+                    <VolumeX className="w-4 h-4 shrink-0" />
+                    <span>หยุดเสียงทวน</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-4 h-4 shrink-0" />
+                    <span className="tabular-nums">เสียงทวนคิวค้าง ({pendingQueueJobs.length})</span>
+                  </>
+                )}
               </button>
             )}
 

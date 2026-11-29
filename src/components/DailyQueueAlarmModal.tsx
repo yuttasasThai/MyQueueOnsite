@@ -13,7 +13,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { RepairJob } from '../types';
-import { warrantyAlarmService } from '../services/soundAlarm';
+import { warrantyAlarmService, buildPendingQueueSpeech } from '../services/soundAlarm';
 import { formatCustomerPhone } from '../services/smsNotify';
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -35,10 +35,14 @@ export const DailyQueueAlarmModal: React.FC<DailyQueueAlarmModalProps> = ({
   const [autoStopped, setAutoStopped] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(300);
 
+  const speechPlan = buildPendingQueueSpeech(
+    pendingJobs,
+    `แจ้งเตือนคิวงานค้างวันนี้ มี ${pendingJobs.length} คิวงาน`
+  );
+
   const buildSpeechText = (): string => {
-    const count = pendingJobs.length;
-    if (count === 0) return '';
-    return `แจ้งเตือนคิวงานวันนี้ วันนี้มี ${count} คิวงาน ที่ยังไม่ได้ซ่อม กดยืนยันเพื่อรับทราบ`;
+    if (pendingJobs.length === 0) return '';
+    return `${speechPlan.fullText} ... กดยืนยันเพื่อรับทราบ`;
   };
 
   useEffect(() => {
@@ -156,14 +160,14 @@ export const DailyQueueAlarmModal: React.FC<DailyQueueAlarmModalProps> = ({
               : 'bg-blue-50 border-blue-200 text-blue-900'
           }`}
         >
-          <div className="flex items-center gap-2 font-semibold">
-            <Volume2 className={`w-4 h-4 shrink-0 ${!isMuted && !autoStopped ? 'text-blue-600 animate-pulse' : 'text-slate-400'}`} />
-            <span>
+          <div className="flex items-center gap-2 font-semibold min-w-0">
+            <Volume2 className={`w-4 h-4 shrink-0 ${!isMuted && !autoStopped ? 'text-blue-600' : 'text-slate-400'}`} />
+            <span className="truncate">
               {autoStopped
                 ? 'ครบ 5 นาทีแล้ว ระบบหยุดเสียงเตือนอัตโนมัติ'
                 : isMuted
                 ? 'ปิดเสียงเตือนชั่วคราว'
-                : `กำลังส่งเสียงเตือน: "วันนี้มี ${pendingJobs.length} คิวงาน กดยืนยันเพื่อรับทราบ"`}
+                : speechPlan.items.map((item) => item.spokenLine).join(' · ')}
             </span>
           </div>
           {!autoStopped && !isMuted && (

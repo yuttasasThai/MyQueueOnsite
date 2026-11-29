@@ -12,7 +12,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { RepairJob } from '../types';
-import { warrantyAlarmService } from '../services/soundAlarm';
+import { warrantyAlarmService, buildPendingQueueSpeech } from '../services/soundAlarm';
 import { OverdueTwoDaysItem } from '../services/appointmentAlarm';
 import { formatCustomerPhone } from '../services/smsNotify';
 
@@ -34,9 +34,14 @@ export const OverdueTwoDaysAlarmModal: React.FC<OverdueTwoDaysAlarmModalProps> =
 
   const count = overdueItems.length;
 
+  const speechPlan = buildPendingQueueSpeech(
+    overdueItems.map((i) => i.job),
+    `มีงานค้างยังไม่ปิดงานเกิน 2 วัน ทั้งหมด ${count} คิวงาน`
+  );
+
   const buildSpeechText = (): string => {
     if (count === 0) return '';
-    return `มีงานค้างยังไม่ปิดงานเกิน 2 วัน กดเพื่อยืนยัน (${count} รายการ)`;
+    return `${speechPlan.fullText} ... กดเพื่อยืนยัน`;
   };
 
   useEffect(() => {
@@ -108,12 +113,12 @@ export const OverdueTwoDaysAlarmModal: React.FC<OverdueTwoDaysAlarmModalProps> =
         {/* Audio Banner */}
         <div className="px-4 sm:px-5 pt-4">
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-950">
-            <div className="flex items-center gap-2 font-semibold">
-              <Volume2 className={`w-4 h-4 text-orange-600 shrink-0 ${!isMuted ? 'animate-pulse' : ''}`} />
-              <span>
+            <div className="flex items-center gap-2 font-semibold min-w-0">
+              <Volume2 className={`w-4 h-4 text-orange-600 shrink-0`} />
+              <span className="truncate">
                 {isMuted
                   ? 'ปิดเสียงชั่วคราว (ยังรอการกดยืนยัน)'
-                  : 'กำลังส่งเสียงเตือน: "มีงานค้างยังไม่ปิดงานเกิน2วัน กดเพื่อยืนยัน"'}
+                  : speechPlan.items.map((item) => item.spokenLine).join(' · ')}
               </span>
             </div>
             <span className="font-mono font-bold text-orange-700 tabular-nums shrink-0">

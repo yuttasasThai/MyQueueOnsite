@@ -18,6 +18,7 @@ interface ScheduleCalendarViewProps {
   jobs: RepairJob[];
   onSelectJob: (job: RepairJob) => void;
   onOpenNewJob: (dateStr?: string) => void;
+  dailyQueueLimit?: number;
 }
 
 const THAI_MONTHS = [
@@ -74,7 +75,10 @@ export const ScheduleCalendarView: React.FC<ScheduleCalendarViewProps> = ({
   jobs,
   onSelectJob,
   onOpenNewJob,
+  dailyQueueLimit,
 }) => {
+  const effectiveLimit =
+    typeof dailyQueueLimit === 'number' && dailyQueueLimit > 0 ? dailyQueueLimit : 0;
   const todayStr = useMemo(() => toYMD(new Date()), []);
   const [viewMonth, setViewMonth] = useState<{ year: number; month: number }>(() => {
     const now = new Date();
@@ -156,6 +160,8 @@ export const ScheduleCalendarView: React.FC<ScheduleCalendarViewProps> = ({
 
   const monthTitleTh = `${THAI_MONTHS[viewMonth.month]} ${viewMonth.year + 543}`;
   const popupJobs = popupDate ? jobsByDate[popupDate] || [] : [];
+  const popupActiveCount = popupJobs.filter((j) => j.status !== 'ยกเลิก').length;
+  const isPopupDateFull = effectiveLimit > 0 && popupActiveCount >= effectiveLimit;
 
   const formatThaiDateFull = (ymd: string) => {
     const d = parseYMD(ymd);
@@ -251,6 +257,11 @@ export const ScheduleCalendarView: React.FC<ScheduleCalendarViewProps> = ({
             <span className="w-2.5 h-2.5 rounded-sm bg-blue-600 inline-block" />
             <span>วันนี้</span>
           </span>
+          {effectiveLimit > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 font-semibold tabular-nums">
+              <span>จำกัดคิว/วัน: สูงสุด {effectiveLimit} คิว</span>
+            </span>
+          )}
         </div>
 
         <button
@@ -283,6 +294,8 @@ export const ScheduleCalendarView: React.FC<ScheduleCalendarViewProps> = ({
         <div className="grid grid-cols-7 gap-px bg-slate-200">
           {calendarCells.map(({ dateStr, dayNum, isCurrentMonth }) => {
             const dayJobs = jobsByDate[dateStr] || [];
+            const activeCount = dayJobs.filter((j) => j.status !== 'ยกเลิก').length;
+            const isDayFull = effectiveLimit > 0 && activeCount >= effectiveLimit;
             const hasJobs = dayJobs.length > 0;
             const isToday = dateStr === todayStr;
             const pendingCount = dayJobs.filter(
@@ -322,20 +335,26 @@ export const ScheduleCalendarView: React.FC<ScheduleCalendarViewProps> = ({
                   {hasJobs && (
                     <span
                       className={`inline-flex items-center gap-0.5 px-1 sm:px-1.5 py-0.5 rounded text-[10px] font-mono font-bold tabular-nums border ${
-                        allClosedOrCancelled
+                        isDayFull
+                          ? 'bg-rose-600 text-white border-rose-700'
+                          : allClosedOrCancelled
                           ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
                           : 'bg-rose-100 text-rose-800 border-rose-300'
                       }`}
-                      title={`มีคิวงาน ${dayJobs.length} งาน — กดเพื่อดูรายละเอียด`}
+                      title={`มีคิวงาน ${dayJobs.length} งาน${effectiveLimit > 0 ? ` (โควต้า ${activeCount}/${effectiveLimit})` : ''} — กดเพื่อดูรายละเอียด`}
                     >
                       <MapPin
                         className={`w-3 h-3 shrink-0 ${
-                          allClosedOrCancelled
+                          isDayFull
+                            ? 'text-white fill-rose-400'
+                            : allClosedOrCancelled
                             ? 'text-emerald-700 fill-emerald-200'
                             : 'text-rose-600 fill-rose-200'
                         }`}
                       />
-                      <span>{dayJobs.length}</span>
+                      <span>
+                        {effectiveLimit > 0 ? `${activeCount}/${effectiveLimit}` : dayJobs.length}
+                      </span>
                     </span>
                   )}
                 </div>
@@ -398,6 +417,11 @@ export const ScheduleCalendarView: React.FC<ScheduleCalendarViewProps> = ({
                   </h4>
                   <p className="text-xs text-slate-300 tabular-nums">
                     พบคิวงานปักหมุดทั้งหมด {popupJobs.length} รายการ
+                    {effectiveLimit > 0 && (
+                      <span className={isPopupDateFull ? 'text-rose-300 font-semibold ml-2' : 'text-emerald-300 ml-2'}>
+                        • โควต้าวันนี้ {popupActiveCount}/{effectiveLimit} คิว{isPopupDateFull ? ' (เต็ม)' : ''}
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
@@ -524,15 +548,25 @@ export const ScheduleCalendarView: React.FC<ScheduleCalendarViewProps> = ({
             <div className="px-4 sm:px-5 py-3 bg-white border-t border-slate-200 flex items-center justify-between gap-2">
               <button
                 type="button"
+                disabled={isPopupDateFull}
                 onClick={() => {
+                  if (isPopupDateFull) return;
                   const targetDate = popupDate;
                   setPopupDate(null);
                   onOpenNewJob(targetDate);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  isPopupDateFull
+                    ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
+                }`}
               >
                 <Plus className="w-4 h-4" />
-                <span>+ เพิ่มงานวันนี้</span>
+                <span>
+                  {isPopupDateFull
+                    ? `คิววันนี้เต็มแล้ว (${popupActiveCount}/${effectiveLimit})`
+                    : '+ เพิ่มงานวันนี้'}
+                </span>
               </button>
 
               <button

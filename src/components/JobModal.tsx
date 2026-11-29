@@ -16,6 +16,7 @@ import {
   Lock,
   Edit3,
   MessageSquare,
+  AlertTriangle,
 } from 'lucide-react';
 import { RepairJob, RepairStatus, UserAccount } from '../types';
 import { getStatusFlowIndex } from './StatusStepperIcons';
@@ -31,6 +32,8 @@ interface JobModalProps {
   technicians?: string[];
   nextQueueNumber: string;
   onOpenSettings?: () => void;
+  jobs?: RepairJob[];
+  dailyQueueLimit?: number;
 }
 
 const STATUS_OPTIONS: RepairStatus[] = [
@@ -53,8 +56,11 @@ export const JobModal: React.FC<JobModalProps> = ({
   technicians = [],
   nextQueueNumber,
   onOpenSettings,
+  jobs = [],
+  dailyQueueLimit,
 }) => {
   const isEditing = Boolean(initialJob);
+  const [geoError, setGeoError] = useState<string | null>(null);
 
   // Form states
   const [queueNumber, setQueueNumber] = useState(nextQueueNumber);
@@ -160,8 +166,55 @@ export const JobModal: React.FC<JobModalProps> = ({
     ])
   ).filter(Boolean);
 
+  const effectiveLimit =
+    typeof dailyQueueLimit === 'number' && dailyQueueLimit > 0 ? dailyQueueLimit : 0;
+
+  const activeOtherJobsOnDate = appointmentDate
+    ? jobs.filter(
+        (j) =>
+          j.appointmentDate === appointmentDate &&
+          j.status !== 'ยกเลิก' &&
+          j.id !== initialJob?.id
+      ).length
+    : 0;
+
+  const isChangingToNewDate = !initialJob || initialJob.appointmentDate !== appointmentDate;
+  const isDayQuotaExceeded =
+    effectiveLimit > 0 &&
+    status !== 'ยกเลิก' &&
+    activeOtherJobsOnDate >= effectiveLimit &&
+    (isChangingToNewDate || initialJob?.status === 'ยกเลิก');
+
+  const nextAvailableDate = React.useMemo(() => {
+    if (effectiveLimit <= 0 || !appointmentDate) return null;
+    const [y, m, d] = appointmentDate.split('-').map(Number);
+    if (!y || !m || !d) return null;
+    const base = new Date(y, m - 1, d);
+    for (let offset = 1; offset <= 60; offset++) {
+      const candidate = new Date(base);
+      candidate.setDate(base.getDate() + offset);
+      const cy = candidate.getFullYear();
+      const cm = String(candidate.getMonth() + 1).padStart(2, '0');
+      const cd = String(candidate.getDate()).padStart(2, '0');
+      const dateStr = `${cy}-${cm}-${cd}`;
+      const count = jobs.filter(
+        (j) =>
+          j.appointmentDate === dateStr &&
+          j.status !== 'ยกเลิก' &&
+          j.id !== initialJob?.id
+      ).length;
+      if (count < effectiveLimit) {
+        return dateStr;
+      }
+    }
+    return null;
+  }, [effectiveLimit, appointmentDate, jobs, initialJob?.id]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDayQuotaExceeded) {
+      return;
+    }
 
     // Calculate warranty end date from appointmentDate or loggedDate
     const baseDate = new Date(appointmentDate || loggedDate);
@@ -559,29 +612,50 @@ export const JobModal: React.FC<JobModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    setGeoError(null);
                     if (navigator.geolocation) {
                       navigator.geolocation.getCurrentPosition(
                         (pos) => {
                           setMapCoordinates(`${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}`);
                         },
-                        () => alert('ไม่สามารถดึงตำแหน่งปัจจุบันได้ กรุณากรอกเอง')
+                        () => setGeoError('ไม่สามารถดึงตำแหน่งปัจจุบันได้ กรุณากรอกพิกัดเอง')
                       );
+                    } else {
+                      setGeoError('เบราว์เซอร์ไม่รองรับการดึงพิกัด GPS');
                     }
                   }}
-                  className="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-medium whitespace-nowrap"
+                  className="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer"
                 >
                   ใช้พิกัดปัจจุบัน
                 </button>
               </div>
+              {geoError && (
+                <p className="mt-1 text-[11px] text-amber-700">{geoError}</p>
+              )}
             </div>
           </div>
 
           {/* Section: Appointment, Cost & Warranty */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">
-                วันนัดหมาย *
-              </label>
+              <div className="flex items-center justify-between gap-1.5 mb-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  วันนัดหมาย *
+                </label>
+                {effectiveLimit > 0 && appointmentDate && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold tabular-nums border ${
+                      isDayQuotaExceeded
+                        ? 'bg-rose-50 text-rose-700 border-rose-300'
+                        : activeOtherJobsOnDate >= effectiveLimit - 1
+                        ? 'bg-amber-50 text-amber-800 border-amber-300'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    }`}
+                  >
+                    {activeOtherJobsOnDate}/{effectiveLimit} คิว
+                  </span>
+                )}
+              </div>
               <div className="relative">
                 <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -589,7 +663,11 @@ export const JobModal: React.FC<JobModalProps> = ({
                   required
                   value={appointmentDate}
                   onChange={(e) => setAppointmentDate(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                  className={`w-full pl-9 pr-3 py-2 border rounded-lg focus:outline-none focus:ring-2 font-mono ${
+                    isDayQuotaExceeded
+                      ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500 text-rose-900'
+                      : 'border-slate-200 focus:ring-blue-500'
+                  }`}
                 />
               </div>
             </div>
@@ -712,6 +790,32 @@ export const JobModal: React.FC<JobModalProps> = ({
             </div>
           </div>
 
+          {/* Daily Quota Exceeded Warning */}
+          {isDayQuotaExceeded && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold">
+                    วันนัดหมาย {appointmentDate} มีคิวงานครบกำหนดแล้ว ({activeOtherJobsOnDate}/{effectiveLimit} คิว)
+                  </div>
+                  <div className="text-[11px] text-rose-700">
+                    กรุณาเลือกวันนัดหมายอื่น หรือปรับจำนวนคิวสูงสุดต่อวันในเมนูตั้งค่า
+                  </div>
+                </div>
+              </div>
+              {nextAvailableDate && (
+                <button
+                  type="button"
+                  onClick={() => setAppointmentDate(nextAvailableDate)}
+                  className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  เลื่อนไปวันว่างถัดไป ({nextAvailableDate})
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Action Buttons */}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
             <button
@@ -723,7 +827,12 @@ export const JobModal: React.FC<JobModalProps> = ({
             </button>
             <button
               type="submit"
-              className="flex items-center gap-2 px-5 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs transition-colors cursor-pointer"
+              disabled={isDayQuotaExceeded}
+              className={`flex items-center gap-2 px-5 py-2 text-xs font-semibold rounded-lg shadow-xs transition-colors ${
+                isDayQuotaExceeded
+                  ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
+              }`}
             >
               <Save className="w-4 h-4" />
               <span>{isEditing ? 'บันทึกการแก้ไข' : 'บันทึกคิวงานซ่อม'}</span>

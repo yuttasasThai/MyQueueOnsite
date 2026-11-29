@@ -34,7 +34,8 @@ export const HeroCover: React.FC<HeroCoverProps> = ({
   onClearAllJobs,
   isAdmin = false,
 }) => {
-  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetConfirmStep, setResetConfirmStep] = useState<0 | 1 | 2>(0);
+  const [resetDoubleChecked, setResetDoubleChecked] = useState(false);
   const [resetSuccessNotice, setResetSuccessNotice] = useState(false);
 
   const todayStr = new Date().toISOString().split('T')[0];
@@ -56,10 +57,22 @@ export const HeroCover: React.FC<HeroCoverProps> = ({
   // Use the active toolbag icon selected by user/admin from settings (resolved to Vite-bundled asset)
   const toolbagImage = resolveCoverImage(settings?.coverImage);
 
+  const handleOpenResetModal = () => {
+    setResetDoubleChecked(false);
+    setResetConfirmStep(1);
+  };
+
+  const handleCloseResetModal = () => {
+    setResetConfirmStep(0);
+    setResetDoubleChecked(false);
+  };
+
   const handleConfirmReset = () => {
+    if (resetConfirmStep !== 2 || !resetDoubleChecked) return;
     if (onClearAllJobs) {
       onClearAllJobs();
-      setShowResetConfirm(false);
+      setResetConfirmStep(0);
+      setResetDoubleChecked(false);
       setResetSuccessNotice(true);
       setTimeout(() => setResetSuccessNotice(false), 3000);
     }
@@ -242,7 +255,7 @@ export const HeroCover: React.FC<HeroCoverProps> = ({
           {onClearAllJobs && (
             <button
               type="button"
-              onClick={() => setShowResetConfirm(true)}
+              onClick={handleOpenResetModal}
               className="text-[11px] text-slate-400 hover:text-red-300 hover:bg-red-950/40 px-2.5 py-1 rounded-lg border border-slate-800 transition-colors inline-flex items-center gap-1 cursor-pointer ml-auto"
               title="ล้างข้อมูลคิวงานเก่าทั้งหมด เพื่อเริ่มต้นรับงานใหม่"
             >
@@ -256,39 +269,122 @@ export const HeroCover: React.FC<HeroCoverProps> = ({
         <PWAInstallButton jobs={jobs} variant="hero" />
       </div>
 
-      {/* Modal: ยืนยันการล้างข้อมูลเก่า เพื่อเริ่มต้นใช้งานใหม่ */}
-      {showResetConfirm && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 text-slate-900 text-center space-y-4 shadow-2xl border-2 border-red-200 animate-in fade-in zoom-in-95">
+      {/* Modal: ยืนยันการล้างข้อมูลเก่าแบบ 2 ขั้นตอน (ป้องกันการกดล้างข้อมูลโดยไม่รู้ตัว) */}
+      {resetConfirmStep > 0 && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={handleCloseResetModal}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-sm w-full p-6 text-slate-900 text-center space-y-4 shadow-2xl border-2 border-red-200 animate-in fade-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between text-[11px] font-bold">
+              <span
+                className={`px-2.5 py-1 rounded-md border tabular-nums ${
+                  resetConfirmStep === 2
+                    ? 'bg-red-50 text-red-700 border-red-300'
+                    : 'bg-amber-50 text-amber-800 border-amber-300'
+                }`}
+              >
+                ยืนยันความปลอดภัย ขั้นที่ {resetConfirmStep} / 2
+              </span>
+              <span className="text-slate-500 font-mono tabular-nums">
+                ทั้งหมด {jobs.length} คิวงาน
+              </span>
+            </div>
+
             <div className="w-14 h-14 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto shadow-inner">
-              <AlertTriangle className="w-8 h-8 animate-bounce" />
+              <AlertTriangle className="w-8 h-8" />
             </div>
 
-            <div className="space-y-1.5">
-              <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                ล้างข้อมูลเก่า เพื่อเริ่มต้นใช้งานใหม่?
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                ระบบจะล้างรายการคิวงานเก่าทั้งหมดออก เพื่อให้คุณเริ่มต้นใช้งานโปรแกรมใหม่ได้อย่างสะอาดเรียบร้อย และเริ่มนับคิวงานใหม่จาก <strong>Q-01</strong>
-              </p>
-            </div>
+            {resetConfirmStep === 1 ? (
+              <>
+                <div className="space-y-1.5">
+                  <h3 className="text-base sm:text-lg font-bold text-slate-900">
+                    ล้างข้อมูลเก่า เพื่อเริ่มต้นใช้งานใหม่?
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    ระบบจะล้างรายการคิวงานทั้งหมดออก (<strong className="text-red-700 tabular-nums">{jobs.length} รายการ</strong>) เพื่อให้คุณเริ่มต้นใช้งานใหม่และนับคิวจาก <strong>Q-01</strong>
+                  </p>
+                </div>
 
-            <div className="flex gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowResetConfirm(false)}
-                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition-colors cursor-pointer"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmReset}
-                className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-xs shadow-md transition-colors cursor-pointer"
-              >
-                ยืนยันล้างข้อมูล
-              </button>
-            </div>
+                <div className="flex gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={handleCloseResetModal}
+                    className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetDoubleChecked(false);
+                      setResetConfirmStep(2);
+                    }}
+                    className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow-sm transition-colors cursor-pointer"
+                  >
+                    ดำเนินการต่อ (1/2)
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <h3 className="text-base sm:text-lg font-bold text-red-700">
+                    ยืนยันซ้ำอีกครั้ง: ลบข้อมูลทั้งหมดถาวร?
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    หากยืนยันแล้ว ข้อมูลคิวงานทั้งหมด <strong className="text-red-700 tabular-nums">{jobs.length} รายการ</strong> จะถูกลบออกทันทีและ<strong>ไม่สามารถกู้คืนได้</strong>
+                  </p>
+                </div>
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-red-50 border border-red-200 text-left text-xs text-red-900 font-semibold cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={resetDoubleChecked}
+                    onChange={(e) => setResetDoubleChecked(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded border-red-400 text-red-600 focus:ring-red-500 shrink-0 cursor-pointer"
+                  />
+                  <span>
+                    ยืนยันซ้ำว่าต้องการล้างข้อมูลทั้งหมดจริง (ป้องกันการกดพลาดโดยไม่รู้ตัว)
+                  </span>
+                </label>
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetDoubleChecked(false);
+                      setResetConfirmStep(1);
+                    }}
+                    className="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                  >
+                    ย้อนกลับ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCloseResetModal}
+                    className="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!resetDoubleChecked}
+                    onClick={handleConfirmReset}
+                    className={`flex-1 py-2.5 font-bold rounded-xl text-xs shadow-md transition-colors ${
+                      resetDoubleChecked
+                        ? 'bg-red-600 hover:bg-red-700 text-white cursor-pointer'
+                        : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    ยืนยันล้างข้อมูล (2/2)
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

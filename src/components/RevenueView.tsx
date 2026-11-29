@@ -7,6 +7,8 @@ import {
   Clock,
   CheckCircle2,
   AlertTriangle,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { RepairJob, RepairStatus } from '../types';
 
@@ -42,6 +44,7 @@ export const RevenueView: React.FC<RevenueViewProps> = ({ jobs, onSelectJob }) =
   const [searchTerm, setSearchTerm] = useState('');
   const [monthFilter, setMonthFilter] = useState<string>('all');
   const [statusScope, setStatusScope] = useState<RevenueStatusScope>('active_and_closed');
+  const [showAmounts, setShowAmounts] = useState(false);
 
   const monthOptions = useMemo(() => {
     const set = new Set<string>();
@@ -172,6 +175,53 @@ export const RevenueView: React.FC<RevenueViewProps> = ({ jobs, onSelectJob }) =
 
   return (
     <div className="space-y-3.5 font-sans">
+      {/* Privacy Mask Header & Manual Reveal Toggle */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+              showAmounts
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-slate-100 text-slate-600 border-slate-200'
+            }`}
+          >
+            {showAmounts ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-slate-900 truncate">
+              สรุปรายได้งานซ่อม
+            </h3>
+            <p className="text-xs text-slate-500 truncate">
+              {showAmounts
+                ? 'กำลังแสดงตัวเลขยอดเงินจริง — กดปุ่มเพื่อปิดยอดเป็น xxxx'
+                : 'ปิดบังยอดเงินเป็น xxxx เพื่อความเป็นส่วนตัว — กดปุ่มเพื่อเปิดดูด้วยตนเอง'}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowAmounts((prev) => !prev)}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+            showAmounts
+              ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+              : 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900'
+          }`}
+        >
+          {showAmounts ? (
+            <>
+              <EyeOff className="w-4 h-4 shrink-0" />
+              <span>ปิดยอดเงิน (xxxx)</span>
+            </>
+          ) : (
+            <>
+              <Eye className="w-4 h-4 shrink-0" />
+              <span>กดเปิดดูยอดเงิน</span>
+            </>
+          )}
+        </button>
+      </div>
+
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <div className="bg-white rounded-xl border border-slate-200 p-3.5 flex items-center justify-between">
@@ -180,7 +230,7 @@ export const RevenueView: React.FC<RevenueViewProps> = ({ jobs, onSelectJob }) =
               รายได้ก่อนประเมินรวม ({filteredJobs.length} งาน)
             </span>
             <strong className="text-xl sm:text-2xl font-mono font-bold text-slate-900 tabular-nums">
-              ฿{summary.totalEstimated.toLocaleString()}
+              {showAmounts ? `฿${summary.totalEstimated.toLocaleString()}` : '฿xxxx'}
             </strong>
           </div>
           <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -194,7 +244,7 @@ export const RevenueView: React.FC<RevenueViewProps> = ({ jobs, onSelectJob }) =
               รายได้รับจริงรวม ({summary.receivedCount} งาน)
             </span>
             <strong className="text-xl sm:text-2xl font-mono font-bold text-emerald-700 tabular-nums">
-              ฿{summary.totalActual.toLocaleString()}
+              {showAmounts ? `฿${summary.totalActual.toLocaleString()}` : '฿xxxx'}
             </strong>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
@@ -209,10 +259,16 @@ export const RevenueView: React.FC<RevenueViewProps> = ({ jobs, onSelectJob }) =
             </span>
             <strong
               className={`text-xl sm:text-2xl font-mono font-bold tabular-nums ${
-                summary.diffOnReceived >= 0 ? 'text-indigo-700' : 'text-rose-600'
+                !showAmounts
+                  ? 'text-slate-700'
+                  : summary.diffOnReceived >= 0
+                  ? 'text-indigo-700'
+                  : 'text-rose-600'
               }`}
             >
-              {summary.diffOnReceived >= 0 ? '+' : ''}฿{summary.diffOnReceived.toLocaleString()}
+              {showAmounts
+                ? `${summary.diffOnReceived >= 0 ? '+' : ''}฿${summary.diffOnReceived.toLocaleString()}`
+                : '฿xxxx'}
             </strong>
           </div>
           <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
@@ -354,10 +410,12 @@ export const RevenueView: React.FC<RevenueViewProps> = ({ jobs, onSelectJob }) =
                         </span>
                       </td>
                       <td className="py-2 px-1.5 border-r border-slate-300 align-top text-right font-mono text-slate-700 tabular-nums">
-                        ฿{est.toLocaleString()}
+                        {showAmounts ? `฿${est.toLocaleString()}` : '฿xxxx'}
                       </td>
                       <td className="py-2 px-1.5 align-top text-right font-mono tabular-nums bg-emerald-50/40">
-                        {hasAct ? (
+                        {!showAmounts ? (
+                          <span className="font-bold text-slate-600">฿xxxx</span>
+                        ) : hasAct ? (
                           <span className="font-bold text-emerald-700">
                             ฿{act.toLocaleString()}
                           </span>
@@ -377,10 +435,10 @@ export const RevenueView: React.FC<RevenueViewProps> = ({ jobs, onSelectJob }) =
                     รวมทั้งหมด ({filteredJobs.length})
                   </td>
                   <td className="py-2 px-1.5 border-r border-slate-300 text-right text-slate-900">
-                    ฿{summary.totalEstimated.toLocaleString()}
+                    {showAmounts ? `฿${summary.totalEstimated.toLocaleString()}` : '฿xxxx'}
                   </td>
                   <td className="py-2 px-1.5 text-right bg-emerald-100 text-emerald-900">
-                    ฿{summary.totalActual.toLocaleString()}
+                    {showAmounts ? `฿${summary.totalActual.toLocaleString()}` : '฿xxxx'}
                   </td>
                 </tr>
               </tfoot>
@@ -464,10 +522,12 @@ export const RevenueView: React.FC<RevenueViewProps> = ({ jobs, onSelectJob }) =
                         </span>
                       </td>
                       <td className="py-2 px-2.5 border-r border-slate-300 text-right font-mono font-semibold text-slate-700 tabular-nums">
-                        ฿{est.toLocaleString()}
+                        {showAmounts ? `฿${est.toLocaleString()}` : '฿xxxx'}
                       </td>
                       <td className="py-2 px-2.5 border-r border-slate-300 text-right font-mono tabular-nums bg-emerald-50/40">
-                        {hasAct ? (
+                        {!showAmounts ? (
+                          <span className="font-bold text-slate-600">฿xxxx</span>
+                        ) : hasAct ? (
                           <span className="inline-flex items-center gap-1 font-bold text-emerald-800">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                             <span>฿{act.toLocaleString()}</span>
@@ -477,7 +537,9 @@ export const RevenueView: React.FC<RevenueViewProps> = ({ jobs, onSelectJob }) =
                         )}
                       </td>
                       <td className="py-2 px-2.5 text-right font-mono tabular-nums">
-                        {hasAct ? (
+                        {!showAmounts ? (
+                          <span className="font-semibold text-slate-500">฿xxxx</span>
+                        ) : hasAct ? (
                           <span
                             className={`font-semibold ${
                               diff > 0
@@ -506,17 +568,23 @@ export const RevenueView: React.FC<RevenueViewProps> = ({ jobs, onSelectJob }) =
                     รวมทั้งหมด (SUM / COUNT: {filteredJobs.length} งาน · รับเงินแล้ว {summary.receivedCount} งาน)
                   </td>
                   <td className="py-2.5 px-2.5 border-r border-slate-300 text-right font-bold text-slate-900">
-                    ฿{summary.totalEstimated.toLocaleString()}
+                    {showAmounts ? `฿${summary.totalEstimated.toLocaleString()}` : '฿xxxx'}
                   </td>
                   <td className="py-2.5 px-2.5 border-r border-slate-300 text-right font-bold bg-emerald-100 text-emerald-900">
-                    ฿{summary.totalActual.toLocaleString()}
+                    {showAmounts ? `฿${summary.totalActual.toLocaleString()}` : '฿xxxx'}
                   </td>
                   <td
                     className={`py-2.5 px-2.5 text-right font-bold ${
-                      summary.diffOnReceived >= 0 ? 'text-indigo-700' : 'text-rose-700'
+                      !showAmounts
+                        ? 'text-slate-600'
+                        : summary.diffOnReceived >= 0
+                        ? 'text-indigo-700'
+                        : 'text-rose-700'
                     }`}
                   >
-                    {summary.diffOnReceived >= 0 ? '+' : ''}฿{summary.diffOnReceived.toLocaleString()}
+                    {showAmounts
+                      ? `${summary.diffOnReceived >= 0 ? '+' : ''}฿${summary.diffOnReceived.toLocaleString()}`
+                      : '฿xxxx'}
                   </td>
                 </tr>
               </tfoot>

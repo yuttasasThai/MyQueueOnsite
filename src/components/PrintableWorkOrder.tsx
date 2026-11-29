@@ -52,15 +52,21 @@ export const PrintableWorkOrder: React.FC<PrintableWorkOrderProps> = ({
                 <Wrench className="w-4 h-4" />
               </div>
               <h2 className="text-xl font-black tracking-tight text-slate-900 font-['Plus_Jakarta_Sans',sans-serif]">
-                {settings.shopName}
+                {settings.shopName || 'ใบส่งมอบงานซ่อม & ใบรับประกัน'}
               </h2>
             </div>
-            <p className="text-xs text-slate-600 mt-1 max-w-md">{settings.address}</p>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700 mt-2 font-mono">
-              <span>โทร: <strong>{settings.phone}</strong></span>
-              {settings.lineId && <span>LINE: <strong>{settings.lineId}</strong></span>}
-              {settings.facebook && <span>FB: <strong>{settings.facebook}</strong></span>}
-            </div>
+            {settings.address && (
+              <p className="text-xs text-slate-600 mt-1 max-w-md">{settings.address}</p>
+            )}
+            {(settings.phone || settings.lineId || settings.facebook) && (
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700 mt-2 font-mono">
+                {settings.phone && (
+                  <span>โทร: <strong>{settings.phone}</strong></span>
+                )}
+                {settings.lineId && <span>LINE: <strong>{settings.lineId}</strong></span>}
+                {settings.facebook && <span>FB: <strong>{settings.facebook}</strong></span>}
+              </div>
+            )}
           </div>
 
           <div className="text-left sm:text-right shrink-0 bg-slate-50 sm:bg-transparent p-3 sm:p-0 rounded-lg">
