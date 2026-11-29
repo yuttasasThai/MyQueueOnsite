@@ -52,7 +52,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'myqueue-onsite-v161',
+          cacheId: 'myqueue-onsite-v162',
           importScripts: ['/alarm-sw.js'],
           skipWaiting: true,
           clientsClaim: true,

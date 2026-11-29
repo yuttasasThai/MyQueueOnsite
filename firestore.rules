@@ -137,6 +137,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerUid', 'shopName', 'phone', 'lineId', 'lineUrl', 'facebook', 'facebookUrl',
           'address', 'coverImage', 'coverTitle', 'coverSubtitle', 'repairCategories', 'technicians',
+          'dailyQueueLimit',
           'lineEnabled', 'lineProvider', 'lineSendMode', 'notifyOnNewJob', 'notifyOnStatusChange',
           'notifyBefore30Min', 'repeatIntervalMinutes', 'includeCustomerPhone', 'includeMapLink',
           'smsEnabled', 'smsProvider', 'smsOnlyWhenNoCustomerLine', 'smsAutoSendOnCreate',
@@ -159,6 +160,8 @@ service cloud.firestore {
         && (data.repairCategories.size() == 0 || (data.repairCategories[0] is string && data.repairCategories[0].size() <= 100))
         && data.technicians is list && data.technicians.size() <= 50
         && (data.technicians.size() == 0 || (data.technicians[0] is string && data.technicians[0].size() <= 100))
+        && isOptNumber(data, 'dailyQueueLimit')
+        && (!('dailyQueueLimit' in data) || (data.dailyQueueLimit >= 0 && data.dailyQueueLimit <= 100))
         && isOptBool(data, 'lineEnabled')
         && (!('lineProvider' in data) || data.lineProvider in ['messaging_api', 'line_notify'])
         && (!('lineSendMode' in data) || data.lineSendMode in ['push', 'broadcast'])
@@ -436,6 +439,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'shopName', 'phone', 'lineId', 'lineUrl', 'facebook', 'facebookUrl',
               'address', 'coverImage', 'coverTitle', 'coverSubtitle', 'repairCategories', 'technicians',
+              'dailyQueueLimit',
               'lineEnabled', 'lineProvider', 'lineSendMode', 'notifyOnNewJob', 'notifyOnStatusChange',
               'notifyBefore30Min', 'repeatIntervalMinutes', 'includeCustomerPhone', 'includeMapLink',
               'smsEnabled', 'smsProvider', 'smsOnlyWhenNoCustomerLine', 'smsAutoSendOnCreate',

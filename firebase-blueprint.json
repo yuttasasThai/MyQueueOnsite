@@ -252,6 +252,10 @@
           "type": "array",
           "description": "Custom technicians list (max 50 items)"
         },
+        "dailyQueueLimit": {
+          "type": "number",
+          "description": "Maximum daily queue limit (0 = unlimited)"
+        },
         "lineEnabled": {
           "type": "boolean"
         },
