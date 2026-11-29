@@ -119,7 +119,62 @@ export const INITIAL_SHOP_SETTINGS: ShopSettings = {
   },
   repairCategories: [],
   technicians: [],
+  dailyQueueLimit: 4,
 };
+
+export function createBlankBranchSettings(
+  adminPassword = INITIAL_SHOP_SETTINGS.adminPassword,
+  adminSecretToken = INITIAL_SHOP_SETTINGS.adminSecretToken
+): ShopSettings {
+  return {
+    shopName: '',
+    phone: '',
+    lineId: '',
+    lineUrl: '',
+    facebook: '',
+    facebookUrl: '',
+    address: '',
+    coverImage: DEFAULT_COVER_IMAGE,
+    coverTitle: '',
+    coverSubtitle: '',
+    adminPassword,
+    adminSecretToken,
+    lineNotify: {
+      enabled: false,
+      provider: 'messaging_api',
+      token: '',
+      channelAccessToken: '',
+      channelSecret: '',
+      targetId: '',
+      sendMode: 'broadcast',
+      notifyOnNewJob: true,
+      notifyOnStatusChange: true,
+      notifyBefore30Min: true,
+      repeatIntervalMinutes: 2,
+      includeCustomerPhone: true,
+      includeMapLink: true,
+    },
+    smsNotify: {
+      enabled: false,
+      provider: 'device_sms',
+      onlyWhenNoCustomerLine: true,
+      autoSendOnCreate: true,
+      autoSendOnStatusChange: true,
+      senderName: '',
+      apiKey: '',
+      apiSecret: '',
+      webhookUrl: '',
+      notifyOnNewJob: true,
+      notifyOnStatusChange: true,
+      notifyOnReschedule: true,
+      includeShopPhone: true,
+      includeMapLink: false,
+    },
+    repairCategories: [],
+    technicians: [],
+    dailyQueueLimit: undefined,
+  };
+}
 
 // Initial technician users with credentials, personal links, expiry dates, and renewal codes
 export const INITIAL_USERS: UserAccount[] = [
