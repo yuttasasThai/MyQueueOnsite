@@ -12,6 +12,7 @@ export const rawCodeModules = import.meta.glob(
     '/package.json',
     '/tsconfig.json',
     '/vite.config.ts',
+    '/eslint.config.mjs',
     '/server.ts',
     '/vercel.json',
     '/metadata.json',
